@@ -1,6 +1,6 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
 import { ChatService } from './chat.service';
-import { ConversationService } from '../conversation/conversation.service';
+import { ConversationService } from 'src/core/conversation/conversation.service';
 
 @Controller('chat')
 export class ChatController {

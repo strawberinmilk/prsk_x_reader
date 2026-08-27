@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { ChatMessage } from '../llm/types/chat-message';
-import { Conversation } from './types/conversation';
+import { ChatMessage } from 'src/core/llm/types/chat-message';
+import { Conversation } from 'src/core/conversation/types/conversation';
 
 @Injectable()
 export class ConversationService {

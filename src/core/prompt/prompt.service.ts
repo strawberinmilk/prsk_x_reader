@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Character } from '../character/types/character';
-import { ContextService } from '../context/context.service';
+import { Character } from 'src/lore/character/types/character';
+import { ContextService } from 'src/lore/context/context.service';
 
 @Injectable()
 export class PromptService {

@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ChatController } from './chat.controller';
-import { LlmModule } from '../llm/llm.module';
 import { ChatService } from './chat.service';
-import { CharacterModule } from '../character/character.module';
-import { ContextModule } from '../context/context.module';
-import { PromptModule } from '../prompt/prompt.module';
-import { ConversationModule } from '../conversation/conversation.module';
+import { CharacterModule } from 'src/lore/character/character.module';
+import { ContextModule } from 'src/lore/context/context.module';
+import { LlmModule } from 'src/core/llm/llm.module';
+import { PromptModule } from 'src/core/prompt/prompt.module';
+import { ConversationModule } from 'src/core/conversation/conversation.module';
 
 @Module({
   imports: [

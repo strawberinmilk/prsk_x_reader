@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { CharacterService } from '../character/character.service';
-import { ContextService } from '../context/context.service';
-import { PromptService } from '../prompt/prompt.service';
-import { LlmService } from '../llm/llm.service';
+import { CharacterService } from 'src/lore/character/character.service';
+import { ContextService } from 'src/lore/context/context.service';
+import { PromptService } from 'src/core/prompt/prompt.service';
+import { LlmService } from 'src/core/llm/llm.service';
 import { Scene } from './types/scene';
 
 @Injectable()
