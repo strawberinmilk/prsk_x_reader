@@ -1,0 +1,40 @@
+import { Injectable } from '@nestjs/common';
+import { CharacterService } from '../character/character.service';
+import { ContextService } from '../context/context.service';
+import { PromptService } from '../prompt/prompt.service';
+import { LlmService } from '../llm/llm.service';
+import { Scene } from './types/scene';
+
+@Injectable()
+export class StoryService {
+  constructor(
+    private readonly characterService: CharacterService,
+    private readonly contextService: ContextService,
+    private readonly promptService: PromptService,
+    private readonly llmService: LlmService,
+  ) {}
+
+  async generate(characterIds: string[], userPrompt: string): Promise<Scene> {
+    const characters = characterIds.map((id) =>
+      this.characterService.findById(id),
+    );
+
+    const systemPrompt = this.promptService.buildScenePrompt(
+      characters,
+      this.contextService,
+    );
+
+    const response = await this.llmService.chat([
+      {
+        role: 'system',
+        content: systemPrompt,
+      },
+      {
+        role: 'user',
+        content: userPrompt,
+      },
+    ]);
+
+    return JSON.parse(response) as Scene;
+  }
+}
