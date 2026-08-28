@@ -19,10 +19,7 @@ export class StoryService {
       this.characterService.findById(id),
     );
 
-    const systemPrompt = this.promptService.buildScenePrompt(
-      characters,
-      this.contextService,
-    );
+    const systemPrompt = this.promptService.buildScenePrompt(characters);
 
     const response = await this.llmService.chat([
       {

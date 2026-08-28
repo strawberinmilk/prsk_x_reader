@@ -1,4 +1,4 @@
-import { ChatMessage } from 'src/llm/types/chat-message';
+import { ChatMessage } from 'src/core/llm/types/chat-message';
 
 export interface Conversation {
   id: string;

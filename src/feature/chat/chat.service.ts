@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { CharacterService } from 'src/lore/character/character.service';
 import { ContextService } from 'src/lore/context/context.service';
 import { PromptService } from 'src/core/prompt/prompt.service';
 import { LlmService } from 'src/core/llm/llm.service';
 import { ConversationService } from 'src/core/conversation/conversation.service';
 import { ChatMessage } from 'src/core/llm/types/chat-message';
+import { ChatRequestDto } from './types/chat.dto';
+import { Conversation } from 'src/core/conversation/types/conversation';
 
 @Injectable()
 export class ChatService {
@@ -16,36 +18,50 @@ export class ChatService {
     private readonly conversationService: ConversationService,
   ) {}
 
-  async chat(conversationId: string, message: string) {
-    const conversation = this.conversationService.findById(conversationId);
+  async chat(request: ChatRequestDto) {
+    // 会話IDとキャラクターIDのバリデーション
+    if (!request.characterId && !request.conversationId) {
+      throw new BadRequestException(
+        'キャラクターIDもしくは会話IDを指定してください。',
+      );
+    }
 
+    // 会話履歴の復元または新規作成
+    let conversation: Conversation;
+
+    if (request.conversationId) {
+      conversation = this.conversationService.findById(request.conversationId);
+    } else {
+      conversation = this.conversationService.create(request.characterId);
+    }
+
+    // キャラクター情報の取得
     const character = this.characterService.findById(conversation.characterId);
 
-    const contexts = this.contextService.findByIds(character.contextIds);
-
+    // プロンプトの取得
     const systemMessage: ChatMessage = {
       role: 'system',
-      content: this.promptService.buildCharacterPrompt(character, contexts),
+      content: this.promptService.buildCharacterPrompt(character),
     };
 
+    // ユーザメッセージの整形
     const userMessage: ChatMessage = {
       role: 'user',
-      content: message,
+      content: request.message,
     };
-
-    this.conversationService.addMessage(conversationId, userMessage);
+    this.conversationService.addMessage(conversation.id, userMessage);
 
     const messages: ChatMessage[] = [systemMessage, ...conversation.messages];
 
     const response = await this.llmService.chat(messages);
 
-    this.conversationService.addMessage(conversationId, {
+    this.conversationService.addMessage(conversation.id, {
       role: 'assistant',
       content: response,
     });
 
     return {
-      conversationId,
+      conversationId: conversation.id,
       response,
     };
   }

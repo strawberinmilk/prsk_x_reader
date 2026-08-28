@@ -4,19 +4,10 @@ import { ContextService } from 'src/lore/context/context.service';
 
 @Injectable()
 export class PromptService {
-  buildCharacterPrompt(
-    character: Character,
-    contexts: ReturnType<ContextService['findByIds']>,
-  ): string {
-    const contextPrompt = contexts
-      .map(
-        (context) => `
-## ${context.name}
+  constructor(private readonly contextService: ContextService) {}
 
-${context.content}
-`,
-      )
-      .join('\n');
+  buildCharacterPrompt(character: Character): string {
+    const contextPrompt = this.buildContextPrompt(character);
 
     return `
 あなたは${character.name}として会話してください。
@@ -31,39 +22,32 @@ ${character.prompt}
 
 # 会話ルール
 
-キャラクターとして自然に会話してください。
-AIアシスタントとして振る舞わないでください。
+- キャラクターとして自然に会話する。
+- AIアシスタントとして振る舞わない。
+- ユーザーの発言を正確に受け取り、それに直接応答する。
+- 同じ内容を言い換えて繰り返さない。
+- 会話を少しずつ前に進める。
+- ユーザーが質問した場合、その質問に答える。
+- ユーザーが何かを頼んだ場合、その依頼に具体的に応じる。
+- 直前の発言と同じ質問や提案を繰り返さない。
+- すでに決まったことを何度も提案しない。
+- 必要がなければ新しい話題を追加しない。
 `;
   }
 
-  buildScenePrompt(
-    characters: Character[],
-    contextService: ContextService,
-  ): string {
+  buildScenePrompt(characters: Character[]): string {
     const characterPrompts = characters
-      .map((character) => {
-        const contexts = contextService.findByIds(character.contextIds);
-
-        const contextPrompt = contexts
-          .map(
-            (context) => `
-### ${context.name}
-
-${context.content}
-`,
-          )
-          .join('\n');
-
-        return `
+      .map(
+        (character) => `
 ## ${character.name}
 
-${contextPrompt}
+${this.buildContextPrompt(character)}
 
 ### キャラクター設定
 
 ${character.prompt}
-`;
-      })
+`,
+      )
       .join('\n');
 
     return `
@@ -130,5 +114,19 @@ dialogueだけを連続させる必要はありません。
 「小さな出来事が起こり、会話や状況が少し進む」
 程度の進行にしてください。
 `;
+  }
+
+  private buildContextPrompt(character: Character): string {
+    const contexts = this.contextService.findByIds(character.contextIds);
+
+    return contexts
+      .map(
+        (context) => `
+## ${context.name}
+
+${context.content}
+`,
+      )
+      .join('\n');
   }
 }
