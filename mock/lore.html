@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>lore管理</title>
+  </head>
+  <body>
+    <h1>lore管理</h1>
+
+    <section>
+      <h2>キャラクター</h2>
+      <button id="refreshCharacters">更新</button>
+      <div id="characterList"></div>
+      <hr />
+      <h3>新規キャラクター</h3>
+      <input type="text" id="charId" placeholder="ID" />
+      <input type="text" id="charName" placeholder="名前" />
+      <textarea id="charPrompt" placeholder="プロンプト"></textarea>
+      <input type="text" id="charContextIds" placeholder="contextIds (comma separated)" />
+      <button id="createCharacter">作成</button>
+    </section>
+
+    <section>
+      <h2>コンテキスト</h2>
+      <button id="refreshContexts">更新</button>
+      <div id="contextList"></div>
+      <hr />
+      <h3>新規コンテキスト</h3>
+      <input type="text" id="ctxId" placeholder="ID" />
+      <input type="text" id="ctxName" placeholder="名前" />
+      <textarea id="ctxContent" placeholder="内容"></textarea>
+      <button id="createContext">作成</button>
+    </section>
+
+    <script src="lore.js"></script>
+  </body>
+</html>

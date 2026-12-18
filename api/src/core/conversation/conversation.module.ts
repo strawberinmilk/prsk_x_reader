@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ConversationController } from './conversation.controller';
 import { ConversationService } from './conversation.service';
-import { SqliteService } from './sqlite.service';
+import { SqliteModule } from 'src/core/sqlite/sqlite.module';
 
 @Module({
-  providers: [SqliteService, ConversationService],
+  imports: [SqliteModule],
+  controllers: [ConversationController],
+  providers: [ConversationService],
   exports: [ConversationService],
 })
 export class ConversationModule {}

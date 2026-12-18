@@ -1,17 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Document</title>
+    <title>チャット（会話一覧付き）</title>
   </head>
   <body>
-    <form>
-      <input type="text" id="conversationId" placeholder="会話ID" />
+    <h1>チャット</h1>
+
+    <section>
+      <h2>会話一覧</h2>
+      <button id="refreshConversations">更新</button>
+      <div id="conversationList"></div>
+    </section>
+
+    <section>
+      <h2>チャット</h2>
+      <input type="text" id="characterId" placeholder="キャラクターID" value="mizuki-akiyama" />
+      <input type="text" id="conversationId" placeholder="会話ID（空なら新規作成）" />
       <textarea id="newMessage" placeholder="新しいメッセージ"></textarea>
-      <button type="submit">Submit</button>
-    </form>
-    <div id="top"></div>
+      <button type="submit" id="sendButton">送信</button>
+    </section>
+
+    <div id="chatLog"></div>
+
+    <script src="index.js"></script>
   </body>
-  <script src="index.js"></script>
 </html>

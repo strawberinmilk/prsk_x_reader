@@ -1,19 +1,22 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConversationService } from './conversation.service';
-import { SqliteService } from './sqlite.service';
+import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
 import { ChatRole } from 'src/core/llm/types/chat-message';
 
 describe('ConversationService', () => {
   let service: ConversationService;
-  let sqliteService: SqliteService;
+  let sqliteService: CoreSqliteService;
 
   beforeEach(async () => {
+    // テスト時はインメモリDBを使用する
+    process.env.DATA_DIR = ':memory:';
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SqliteService, ConversationService],
+      providers: [CoreSqliteService, ConversationService],
     }).compile();
 
     service = module.get<ConversationService>(ConversationService);
-    sqliteService = module.get<SqliteService>(SqliteService);
+    sqliteService = module.get<CoreSqliteService>(CoreSqliteService);
   });
 
   it('should be defined', () => {
