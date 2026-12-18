@@ -3,20 +3,20 @@ services:
     image: ollama/ollama:latest
     container_name: ollama
     restart: unless-stopped
-
     ports:
       - "11434:11434"
-
     volumes:
       - ollama_data:/root/.ollama
-
     dns:
-    # - 1.1.1.1
-    - 8.8.8.8
-
+      - 8.8.8.8
     networks:
       - prsk_x_reader_network
-
+    environment:
+      - OLLAMA_FLASH_ATTENTION=true
+      - OLLAMA_CONTEXT_LENGTH=65536
+      # - OLLAMA_CONTEXT_LENGTH=32768
+      # - OLLAMA_CONTEXT_LENGTH=102400
+      - OLLAMA_KV_CACHE_TYPE=q4_0
     deploy:
       resources:
         reservations:
@@ -25,9 +25,28 @@ services:
               count: 1
               capabilities: [gpu]
 
+  nest:
+    build:
+      context: .
+      dockerfile: ./api/Dockerfile
+    ports:
+      - 3000:3000
+    restart: always
+    volumes:
+      - ./api:/app
+      - prsk_x_reader_node_modules:/app/node_modules
+    tty: true
+    logging:
+      driver: json-file
+    env_file:
+      - ./.env.api
+    networks:
+      - prsk_x_reader_network
+
 networks:
   prsk_x_reader_network:
     external: true
 
 volumes:
   ollama_data:
+  prsk_x_reader_node_modules:

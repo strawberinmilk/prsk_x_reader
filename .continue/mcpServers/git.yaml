@@ -1,0 +1,11 @@
+name: new-mcp-server
+version: 0.0.1
+schema: v1
+mcpServers:
+  - name: mcp-server-git
+    command: uvx
+    args:
+      - --python
+      - C:\Users\rin\.pyenv\pyenv-win\versions\3.11.6\python.exe
+      - mcp-server-git
+    env: {}

@@ -1,38 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import { Character } from 'src/lore/character/types/character';
 import { ContextService } from 'src/lore/context/context.service';
+import * as fs from 'fs';
+import { join } from 'path';
+import { ChatMessage, ChatRole } from '../llm/types/chat-message';
 
 @Injectable()
 export class PromptService {
   constructor(private readonly contextService: ContextService) {}
 
-  buildCharacterPrompt(character: Character): string {
+  buildCharacterPrompt(character: Character): ChatMessage[] {
     const contextPrompt = this.buildContextPrompt(character);
 
-    return `
-あなたは${character.name}として会話してください。
+    return [
+      {
+        role: ChatRole.System,
+        content: `
+<common_rules>
+# 基本ルール  
+---
+${fs.readFileSync(join(__dirname, 'docs', 'common-chat.md'), 'utf-8')}
+</common_rules>
 
-# 世界・所属設定
-
-${contextPrompt}
-
-# キャラクター設定
-
+<character>
+# キャラクター設定 **${character.name}**  
+---
 ${character.prompt}
+</character>
 
-# 会話ルール
-
-- キャラクターとして自然に会話する。
-- AIアシスタントとして振る舞わない。
-- ユーザーの発言を正確に受け取り、それに直接応答する。
-- 同じ内容を言い換えて繰り返さない。
-- 会話を少しずつ前に進める。
-- ユーザーが質問した場合、その質問に答える。
-- ユーザーが何かを頼んだ場合、その依頼に具体的に応じる。
-- 直前の発言と同じ質問や提案を繰り返さない。
-- すでに決まったことを何度も提案しない。
-- 必要がなければ新しい話題を追加しない。
-`;
+${contextPrompt.map((context) => `<context>\n${context}\n</context>`).join('\n\n')}
+`,
+      },
+    ];
   }
 
   buildScenePrompt(characters: Character[]): string {
@@ -116,17 +115,11 @@ dialogueだけを連続させる必要はありません。
 `;
   }
 
-  private buildContextPrompt(character: Character): string {
+  private buildContextPrompt(character: Character): string[] {
     const contexts = this.contextService.findByIds(character.contextIds);
 
-    return contexts
-      .map(
-        (context) => `
-## ${context.name}
-
-${context.content}
-`,
-      )
-      .join('\n');
+    return contexts.map((context) => {
+      return `# 世界観・追加コンテキスト  **${context.name}**  ---  ${context.content}`;
+    });
   }
 }

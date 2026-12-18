@@ -3,6 +3,16 @@
   "collection": "@nestjs/schematics",
   "sourceRoot": "src",
   "compilerOptions": {
-    "deleteOutDir": true
+    "deleteOutDir": true,
+    "assets": [
+      {
+        "include": "lore/**/*.md",
+        "watchAssets": true
+      },
+      {
+        "include": "core/prompt/docs/*.md",
+        "watchAssets": true
+      }
+    ]
   }
 }

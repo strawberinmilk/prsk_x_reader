@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ChatRole } from 'src/core/llm/types/chat-message';
 import { CharacterService } from 'src/lore/character/character.service';
 import { ContextService } from 'src/lore/context/context.service';
 import { PromptService } from 'src/core/prompt/prompt.service';
@@ -29,6 +30,7 @@ export class ChatService {
     // 会話履歴の復元または新規作成
     let conversation: Conversation;
 
+    // カンバセーションの取得または作成
     if (request.conversationId) {
       conversation = this.conversationService.findById(request.conversationId);
     } else {
@@ -38,27 +40,37 @@ export class ChatService {
     // キャラクター情報の取得
     const character = this.characterService.findById(conversation.characterId);
 
-    // プロンプトの取得
-    const systemMessage: ChatMessage = {
-      role: 'system',
-      content: this.promptService.buildCharacterPrompt(character),
-    };
+    // システムメッセージの作成
+    // const systemMessage: ChatMessage[] = [
+    //   {
+    //     role: 'system',
+    //     content: this.promptService.buildCharacterPrompt(character),
+    //   },
+    // ];
+
+    const systemMessage: ChatMessage[] =
+      this.promptService.buildCharacterPrompt(character);
 
     // ユーザメッセージの整形
     const userMessage: ChatMessage = {
-      role: 'user',
+      role: ChatRole.User,
       content: request.message,
     };
+
+    // カンバセーションにユーザーメッセージを追加する
     this.conversationService.addMessage(conversation.id, userMessage);
 
-    const messages: ChatMessage[] = [systemMessage, ...conversation.messages];
+    // システムメッセージと会話履歴をまとめてLLMに送信する
+    const messages: ChatMessage[] = [
+      ...systemMessage,
+      ...conversation.messages,
+    ];
 
+    // LLMに送信する
     const response = await this.llmService.chat(messages);
 
-    this.conversationService.addMessage(conversation.id, {
-      role: 'assistant',
-      content: response,
-    });
+    // カンバセーションにキャラの発言を追加する
+    this.conversationService.addMessage(conversation.id, response.message);
 
     return {
       conversationId: conversation.id,
