@@ -3,10 +3,11 @@ import { randomUUID } from 'crypto';
 import { ChatMessage } from 'src/core/llm/types/chat-message';
 import { Conversation } from 'src/core/conversation/types/conversation';
 import { BadRequestException } from '@nestjs/common';
+import { SqliteService } from './sqlite.service';
 
 @Injectable()
 export class ConversationService {
-  private readonly conversations = new Map<string, Conversation>();
+  constructor(private readonly sqliteService: SqliteService) {}
 
   /**
    * チャット用カンバセーションを新規作成する
@@ -21,8 +22,7 @@ export class ConversationService {
     };
 
     // 新規作成されたカンバセーションを保存する
-    // TODO: 永続化の実装を追加する
-    this.conversations.set(conversation.id, conversation);
+    this.sqliteService.createConversation(conversation.id, characterId);
 
     return conversation;
   }
@@ -33,15 +33,19 @@ export class ConversationService {
    * @returns 指定されたIDのカンバセーション
    */
   findById(id: string): Conversation {
-    // TODO: 永続化されたカンバセーションの取得を実装する
-    const conversation = this.conversations.get(id);
+    // DBからカンバセーションのメタ情報とメッセージを取得する
+    const characterId = this.sqliteService.getCharacterId(id);
 
     // カンバセーションが存在しない場合は例外をスローする
-    if (!conversation) {
+    if (!characterId) {
       throw new BadRequestException(`Conversation not found: ${id}`);
     }
 
-    return conversation;
+    return {
+      id,
+      characterId,
+      messages: this.sqliteService.getMessages(id),
+    };
   }
 
   /**
@@ -50,8 +54,14 @@ export class ConversationService {
    * @param message 追加するメッセージ
    */
   addMessage(conversationId: string, message: ChatMessage): void {
-    const conversation = this.findById(conversationId);
+    // 存在確認のためカンバセーションを取得する（存在しなければ例外）
+    this.findById(conversationId);
 
-    conversation.messages.push(message);
+    // メッセージをDBに追加する
+    this.sqliteService.addMessage(
+      conversationId,
+      message.role,
+      message.content,
+    );
   }
 }

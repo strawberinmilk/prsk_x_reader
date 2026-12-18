@@ -3,9 +3,9 @@ version: 0.0.1
 schema: v1
 mcpServers:
   - name: mcp-server-git
-    command: uvx
+    command: wsl.exe
     args:
-      - --python
-      - C:\Users\rin\.pyenv\pyenv-win\versions\3.11.6\python.exe
-      - mcp-server-git
+      - bash
+      - -lc
+      - uvx mcp-server-git --repository /home/rin/devspace/private/prsk_x_reader
     env: {}
