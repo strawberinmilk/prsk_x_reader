@@ -21,7 +21,8 @@ NestJS backend (`api/`) + Ollama (GPU) + minimal HTML/JS mock frontend (`mock/`)
 
 ## Known pitfalls (verify before trusting code paths)
 
-- `LlmService.chat` currently does NOT call Ollama: real Ollama `/api/chat` code is commented out; it hardcodes `http://127.0.0.1:8080/v1/messages` with an Anthropic-style body and `stream:true`, yet parses via `response.json()`. Dead fields: `baseUrl`, `model` (env-driven). Treat as WIP/experimental.
+- LLM access is provider-abstracted: `LlmProvider` interface in `api/src/core/llm/providers/` with `OllamaProvider` (:11434 /api/chat) and `StrataProvider` (:18500, OpenAI-compatible /v1/chat/completions, qwen4); `LlmService` selects via `LLM_PROVIDER` env (default: strata). Both return common `ChatResponse`.
+- Pre-existing test issue: Jest cannot resolve `src/...` absolute imports (no moduleNameMapper); 5 suites fail regardless of changes.
 - `StoryService.generate` does bare `JSON.parse` on LLM output — no error handling.
 - Conversations are in-memory only; lost on restart, no size limit.
 
