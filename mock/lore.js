@@ -86,6 +86,94 @@ async function createContext() {
   }
 }
 
+/**
+ * 指定IDのキャラクターを取得して編集フォームに流し込む
+ */
+async function loadCharacter() {
+  const id = document.getElementById("charUpdateId").value;
+
+  const res = await fetch(`${API_BASE}/characters/${id}`);
+  if (!res.ok) {
+    alert("キャラクターの取得に失敗しました");
+    return;
+  }
+
+  const character = await res.json();
+  document.getElementById("charEditName").value = character.name;
+  document.getElementById("charEditPrompt").value = character.prompt;
+  document.getElementById("charEditContextIds").value = character.contextIds.join(",");
+}
+
+/**
+ * 編集フォームの内容でキャラクターを更新する
+ */
+async function updateCharacter() {
+  const id = document.getElementById("charUpdateId").value;
+
+  const body = {
+    name: document.getElementById("charEditName").value,
+    prompt: document.getElementById("charEditPrompt").value,
+    contextIds: document
+      .getElementById("charEditContextIds")
+      .value.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  };
+
+  const res = await fetch(`${API_BASE}/characters/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (res.ok) {
+    refreshCharacters();
+  } else {
+    alert("更新に失敗しました");
+  }
+}
+
+/**
+ * 指定IDのコンテキストを取得して編集フォームに流し込む
+ */
+async function loadContext() {
+  const id = document.getElementById("ctxUpdateId").value;
+
+  const res = await fetch(`${API_BASE}/contexts/${id}`);
+  if (!res.ok) {
+    alert("コンテキストの取得に失敗しました");
+    return;
+  }
+
+  const context = await res.json();
+  document.getElementById("ctxEditName").value = context.name;
+  document.getElementById("ctxEditContent").value = context.content;
+}
+
+/**
+ * 編集フォームの内容でコンテキストを更新する
+ */
+async function updateContext() {
+  const id = document.getElementById("ctxUpdateId").value;
+
+  const body = {
+    name: document.getElementById("ctxEditName").value,
+    content: document.getElementById("ctxEditContent").value,
+  };
+
+  const res = await fetch(`${API_BASE}/contexts/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (res.ok) {
+    refreshContexts();
+  } else {
+    alert("更新に失敗しました");
+  }
+}
+
 // 初期表示：一覧を取得
 refreshCharacters();
 refreshContexts();
@@ -95,3 +183,7 @@ document.getElementById("refreshCharacters").addEventListener("click", refreshCh
 document.getElementById("refreshContexts").addEventListener("click", refreshContexts);
 document.getElementById("createCharacter").addEventListener("click", createCharacter);
 document.getElementById("createContext").addEventListener("click", createContext);
+document.getElementById("loadCharacter").addEventListener("click", loadCharacter);
+document.getElementById("updateCharacter").addEventListener("click", updateCharacter);
+document.getElementById("loadContext").addEventListener("click", loadContext);
+document.getElementById("updateContext").addEventListener("click", updateContext);
