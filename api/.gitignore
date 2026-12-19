@@ -57,4 +57,10 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 .yarn/cache
 
+# Runtime data (SQLite DB files)
+data/
+*.db
+*.db-shm
+*.db-wal
+
 documents/memo/*data/
