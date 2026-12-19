@@ -1,48 +1,35 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, In } from 'typeorm';
 import { Context } from './types/context';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
+import { ContextEntity } from './entities/context.entity';
 
 /**
  * コンテキスト（世界観設定）の永続化サービス
- * SQLite（app.db）の contexts テーブルを操作する
+ * TypeORM の ContextRepository を経由して contexts テーブルを操作する
  * 初回起動時は既定のコンテキストを seed として投入する
  */
 @Injectable()
 export class ContextService {
-  constructor(private readonly sqliteService: CoreSqliteService) {
-    // テーブル作成
-    this.sqliteService.exec(`
-      CREATE TABLE IF NOT EXISTS contexts (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        content TEXT NOT NULL
-      );
-    `);
-
+  constructor(
+    @InjectRepository(ContextEntity)
+    private readonly contextRepository: Repository<ContextEntity>,
+  ) {
     // 初回起動時のみ seed を投入する
-    const count = this.sqliteService
-      .prepare('SELECT COUNT(*) AS cnt FROM contexts')
-      .get() as { cnt?: number } | undefined;
-
-    if (!count || count.cnt === 0) {
-      this.seedDefaultContexts();
-    }
+    void this.contextRepository.count().then((count: number) => {
+      if (count === 0) {
+        this.seedDefaultContexts();
+      }
+    });
   }
 
   /**
    * 全コンテキストを取得する
    * @returns コンテキストのリスト
    */
-  findAll(): Context[] {
-    const rows = this.sqliteService
-      .prepare('SELECT id, name, content FROM contexts')
-      .all() as { id: string; name: string; content: string }[];
-
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      content: row.content,
-    }));
+  async findAll(): Promise<Context[]> {
+    const entities = await this.contextRepository.find();
+    return entities.map((entity) => this.toDomain(entity));
   }
 
   /**
@@ -50,20 +37,14 @@ export class ContextService {
    * @param id コンテキストID
    * @returns コンテキスト（存在しない場合は null）
    */
-  findById(id: string): Context | null {
-    const row = this.sqliteService
-      .prepare('SELECT id, name, content FROM contexts WHERE id = ?')
-      .get(id) as { id: string; name: string; content: string } | undefined;
+  async findById(id: string): Promise<Context | null> {
+    const entity = await this.contextRepository.findOne({ where: { id } });
 
-    if (!row) {
+    if (!entity) {
       return null;
     }
 
-    return {
-      id: row.id,
-      name: row.name,
-      content: row.content,
-    };
+    return this.toDomain(entity);
   }
 
   /**
@@ -71,21 +52,16 @@ export class ContextService {
    * @param ids コンテキストIDのリスト
    * @returns コンテキストのリスト
    */
-  findByIds(ids: string[]): Context[] {
+  async findByIds(ids: string[]): Promise<Context[]> {
     if (ids.length === 0) {
       return [];
     }
 
-    const placeholders = ids.map(() => '?').join(',');
-    const rows = this.sqliteService
-      .prepare(`SELECT id, name, content FROM contexts WHERE id IN (${placeholders})`)
-      .all(...ids) as { id: string; name: string; content: string }[];
+    const entities = await this.contextRepository.find({
+      where: { id: In(ids) },
+    });
 
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      content: row.content,
-    }));
+    return entities.map((entity) => this.toDomain(entity));
   }
 
   /**
@@ -93,10 +69,12 @@ export class ContextService {
    * @param context 作成するコンテキスト
    * @returns 作成されたコンテキスト
    */
-  create(context: Context): Context {
-    this.sqliteService
-      .prepare('INSERT INTO contexts (id, name, content) VALUES (?, ?, ?)')
-      .run(context.id, context.name, context.content);
+  async create(context: Context): Promise<Context> {
+    await this.contextRepository.save({
+      id: context.id,
+      name: context.name,
+      content: context.content,
+    });
 
     return context;
   }
@@ -105,17 +83,22 @@ export class ContextService {
    * コンテキストを更新する
    * @param id 更新対象のコンテキストID
    * @param context 更新する内容（id は無視される）
-   * @returns 更新されたコンテキスト
+   * @returns 更新されたコンテキスト（存在しない場合は null）
    */
-  update(id: string, context: Omit<Context, 'id'>): Context {
-    const existing = this.findById(id);
-    if (!existing) {
+  async update(
+    id: string,
+    context: Omit<Context, 'id'>,
+  ): Promise<Context | null> {
+    const entity = await this.contextRepository.findOne({ where: { id } });
+
+    if (!entity) {
       return null;
     }
 
-    this.sqliteService
-      .prepare('UPDATE contexts SET name = ?, content = ? WHERE id = ?')
-      .run(context.name, context.content, id);
+    entity.name = context.name;
+    entity.content = context.content;
+
+    await this.contextRepository.save(entity);
 
     return { id, ...context };
   }
@@ -124,14 +107,27 @@ export class ContextService {
    * コンテキストを削除する
    * @param id 削除対象のコンテキストID
    */
-  remove(id: string): void {
-    this.sqliteService.prepare('DELETE FROM contexts WHERE id = ?').run(id);
+  async remove(id: string): Promise<void> {
+    await this.contextRepository.delete(id);
+  }
+
+  /**
+   * エンティティをドメイン型に変換する
+   * @param entity 変換元エンティティ
+   * @returns ドメイン型のコンテキスト
+   */
+  private toDomain(entity: ContextEntity): Context {
+    return {
+      id: entity.id,
+      name: entity.name,
+      content: entity.content,
+    };
   }
 
   /**
    * 既定のコンテキストをDBに投入する
    */
-  private seedDefaultContexts(): void {
+  private async seedDefaultContexts(): Promise<void> {
     const defaults: Context[] = [
       {
         id: 'project-sekai',
@@ -214,8 +210,12 @@ export class ContextService {
       },
     ];
 
-    for (const context of defaults) {
-      this.create(context);
-    }
+    await this.contextRepository.save(
+      defaults.map((context) => ({
+        id: context.id,
+        name: context.name,
+        content: context.content,
+      })),
+    );
   }
 }

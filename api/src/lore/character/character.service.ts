@@ -1,54 +1,39 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { Character } from './types/character';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
-import { mkdirSync, readFileSync, existsSync } from 'fs';
-import { join, resolve } from 'path';
+import { CharacterEntity } from './entities/character.entity';
+import { readFileSync, existsSync } from 'fs';
+import { join } from 'path';
 
 /**
  * キャラクター情報の永続化サービス
- * SQLite（lore.db）の characters テーブルを操作する
+ * TypeORM の CharacterRepository を経由して characters テーブルを操作する
  * 初回起動時は docs/ の Lore ファイルを seed として投入する
  */
 @Injectable()
 export class CharacterService {
   private readonly docsDir = join(__dirname, 'docs');
 
-  constructor(private readonly sqliteService: CoreSqliteService) {
-    // テーブル作成
-    this.sqliteService.exec(`
-      CREATE TABLE IF NOT EXISTS characters (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        prompt TEXT NOT NULL,
-        context_ids TEXT NOT NULL
-      );
-    `);
-
+  constructor(
+    @InjectRepository(CharacterEntity)
+    private readonly characterRepository: Repository<CharacterEntity>,
+  ) {
     // 初回起動時のみ docs/ の Lore ファイルを seed として投入する
-    const count = this.sqliteService
-      .prepare('SELECT COUNT(*) AS cnt FROM characters')
-      .get() as { cnt?: number } | undefined;
-
-    if (!count || count.cnt === 0) {
-      this.seedFromDocs();
-    }
+    void this.characterRepository.count().then((count: number) => {
+      if (count === 0) {
+        this.seedFromDocs();
+      }
+    });
   }
 
   /**
    * 全キャラクターを取得する
    * @returns キャラクターのリスト
    */
-  findAll(): Character[] {
-    const rows = this.sqliteService
-      .prepare('SELECT id, name, prompt, context_ids FROM characters')
-      .all() as { id: string; name: string; prompt: string; context_ids: string }[];
-
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      prompt: row.prompt,
-      contextIds: this.parseContextIds(row.context_ids),
-    }));
+  async findAll(): Promise<Character[]> {
+    const entities = await this.characterRepository.find();
+    return entities.map((entity) => this.toDomain(entity));
   }
 
   /**
@@ -56,21 +41,14 @@ export class CharacterService {
    * @param id キャラクターID
    * @returns キャラクター
    */
-  findById(id: string): Character {
-    const row = this.sqliteService
-      .prepare('SELECT id, name, prompt, context_ids FROM characters WHERE id = ?')
-      .get(id) as { id: string; name: string; prompt: string; context_ids: string } | undefined;
+  async findById(id: string): Promise<Character> {
+    const entity = await this.characterRepository.findOne({ where: { id } });
 
-    if (!row) {
+    if (!entity) {
       throw new NotFoundException(`Character not found: ${id}`);
     }
 
-    return {
-      id: row.id,
-      name: row.name,
-      prompt: row.prompt,
-      contextIds: this.parseContextIds(row.context_ids),
-    };
+    return this.toDomain(entity);
   }
 
   /**
@@ -78,17 +56,13 @@ export class CharacterService {
    * @param character 作成するキャラクター
    * @returns 作成されたキャラクター
    */
-  create(character: Character): Character {
-    this.sqliteService
-      .prepare(
-        'INSERT INTO characters (id, name, prompt, context_ids) VALUES (?, ?, ?, ?)',
-      )
-      .run(
-        character.id,
-        character.name,
-        character.prompt,
-        JSON.stringify(character.contextIds),
-      );
+  async create(character: Character): Promise<Character> {
+    await this.characterRepository.save({
+      id: character.id,
+      name: character.name,
+      prompt: character.prompt,
+      contextIds: JSON.stringify(character.contextIds),
+    });
 
     return character;
   }
@@ -99,12 +73,18 @@ export class CharacterService {
    * @param character 更新する内容（id は無視される）
    * @returns 更新されたキャラクター
    */
-  update(id: string, character: Omit<Character, 'id'>): Character {
-    this.findById(id);
+  async update(id: string, character: Omit<Character, 'id'>): Promise<Character> {
+    const entity = await this.characterRepository.findOne({ where: { id } });
 
-    this.sqliteService
-      .prepare('UPDATE characters SET name = ?, prompt = ?, context_ids = ? WHERE id = ?')
-      .run(character.name, character.prompt, JSON.stringify(character.contextIds), id);
+    if (!entity) {
+      throw new NotFoundException(`Character not found: ${id}`);
+    }
+
+    entity.name = character.name;
+    entity.prompt = character.prompt;
+    entity.contextIds = JSON.stringify(character.contextIds);
+
+    await this.characterRepository.save(entity);
 
     return { id, ...character };
   }
@@ -113,14 +93,32 @@ export class CharacterService {
    * キャラクターを削除する
    * @param id 削除対象のキャラクターID
    */
-  remove(id: string): void {
-    this.findById(id);
+  async remove(id: string): Promise<void> {
+    const entity = await this.characterRepository.findOne({ where: { id } });
 
-    this.sqliteService.prepare('DELETE FROM characters WHERE id = ?').run(id);
+    if (!entity) {
+      throw new NotFoundException(`Character not found: ${id}`);
+    }
+
+    await this.characterRepository.delete(id);
   }
 
   /**
-   * context_ids を配列にパースする
+   * エンティティをドメイン型に変換する
+   * @param entity 変換元エンティティ
+   * @returns ドメイン型のキャラクター
+   */
+  private toDomain(entity: CharacterEntity): Character {
+    return {
+      id: entity.id,
+      name: entity.name,
+      prompt: entity.prompt,
+      contextIds: this.parseContextIds(entity.contextIds),
+    };
+  }
+
+  /**
+   * contextIds を配列にパースする
    * @param raw DBに保存されたJSON文字列
    * @returns パースされた配列
    */
@@ -135,7 +133,7 @@ export class CharacterService {
   /**
    * docs/ 内の Lore ファイルを seed として DB に投入する
    */
-  private seedFromDocs(): void {
+  private async seedFromDocs(): Promise<void> {
     // キャラクターID → Loreファイル名の対応
     const docsMap: Record<string, string> = {
       'kanade-yoisaki': 'kanade.md',
@@ -160,6 +158,8 @@ export class CharacterService {
       'ena-shinonome': '東雲絵名',
     };
 
+    const seeds: Character[] = [];
+
     for (const [id, fileName] of Object.entries(docsMap)) {
       const filePath = join(this.docsDir, fileName);
 
@@ -170,12 +170,23 @@ export class CharacterService {
 
       const prompt = readFileSync(filePath, 'utf-8');
 
-      this.create({
+      seeds.push({
         id,
         name: nameMap[id] ?? id,
         prompt,
         contextIds: contextIdsMap[id] ?? [],
       });
+    }
+
+    if (seeds.length > 0) {
+      await this.characterRepository.save(
+        seeds.map((character) => ({
+          id: character.id,
+          name: character.name,
+          prompt: character.prompt,
+          contextIds: JSON.stringify(character.contextIds),
+        })),
+      );
     }
   }
 }

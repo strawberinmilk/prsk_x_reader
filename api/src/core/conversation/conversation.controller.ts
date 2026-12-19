@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Controller, Get, Param } from '@nestjs/common';
 import { ConversationService } from 'src/core/conversation/conversation.service';
 
 @Controller('conversations')
@@ -20,7 +20,7 @@ export class ConversationController {
    * @returns 会話（メッセージ履歴含む）
    */
   @Get(':id')
-  findById(@Param('id') id: string) {
+  async findById(@Param('id') id: string) {
     return this.conversationService.findById(id);
   }
 }

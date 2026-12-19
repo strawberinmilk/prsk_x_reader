@@ -16,11 +16,11 @@ export class StoryService {
   ) {}
 
   async generate(characterIds: string[], userPrompt: string): Promise<Scene> {
-    const characters = characterIds.map((id) =>
-      this.characterService.findById(id),
+    const characters = await Promise.all(
+      characterIds.map((id) => this.characterService.findById(id)),
     );
 
-    const systemPrompt = this.promptService.buildScenePrompt(characters);
+    const systemPrompt = await this.promptService.buildScenePrompt(characters);
 
     const response = await this.llmService.chat([
       {

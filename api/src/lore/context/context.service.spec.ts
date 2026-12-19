@@ -1,19 +1,35 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { ContextService } from './context.service';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
+import { ContextEntity } from './entities/context.entity';
 
 describe('ContextService', () => {
   let service: ContextService;
 
   beforeEach(async () => {
-    // テスト時はインメモリDBを使用する
-    process.env.DATA_DIR = ':memory:';
-
     const module: TestingModule = await Test.createTestingModule({
-      providers: [CoreSqliteService, ContextService],
+      imports: [
+        TypeOrmModule.forRoot({
+          type: 'sqlite',
+          database: ':memory:',
+          entities: [ContextEntity],
+          synchronize: true,
+          dropSchema: true, // 各テストで毎回クリーンなDBにする
+        }),
+        TypeOrmModule.forFeature([ContextEntity]),
+      ],
+      providers: [ContextService],
     }).compile();
 
     service = module.get<ContextService>(ContextService);
+
+    // 非同期の seed 処理を待つ
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  afterEach(async () => {
+    // DB接続をクローズしてテスト間の干渉を防ぐ
+    await service['contextRepository'].manager.connection.close();
   });
 
   it('should be defined', () => {
@@ -21,8 +37,8 @@ describe('ContextService', () => {
   });
 
   describe('seed', () => {
-    it('should seed default contexts on first run', () => {
-      const contexts = service.findAll();
+    it('should seed default contexts on first run', async () => {
+      const contexts = await service.findAll();
 
       // 既定コンテキストが seed されていること
       expect(contexts.length).toBeGreaterThanOrEqual(4);
@@ -34,8 +50,8 @@ describe('ContextService', () => {
   });
 
   describe('findByIds', () => {
-    it('should return only existing contexts', () => {
-      const contexts = service.findByIds(['project-sekai', 'nonexistent']);
+    it('should return only existing contexts', async () => {
+      const contexts = await service.findByIds(['project-sekai', 'nonexistent']);
 
       expect(contexts.length).toBe(1);
       expect(contexts[0].id).toBe('project-sekai');
@@ -43,25 +59,25 @@ describe('ContextService', () => {
   });
 
   describe('CRUD', () => {
-    it('should create, update and remove a context', () => {
-      const created = service.create({
+    it('should create, update and remove a context', async () => {
+      const created = await service.create({
         id: 'test-context',
         name: 'テストコンテキスト',
         content: 'テスト内容',
       });
 
-      const found = service.findById('test-context');
+      const found = await service.findById('test-context');
       expect(found).toEqual(created);
 
-      const updated = service.update('test-context', {
+      const updated = await service.update('test-context', {
         name: 'テストコンテキスト2',
         content: 'テスト内容2',
       });
       expect(updated.name).toBe('テストコンテキスト2');
       expect(updated.content).toBe('テスト内容2');
 
-      service.remove('test-context');
-      expect(service.findById('test-context')).toBeNull();
+      await service.remove('test-context');
+      expect(await service.findById('test-context')).toBeNull();
     });
   });
 });
