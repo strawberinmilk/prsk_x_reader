@@ -30,13 +30,20 @@ export class ChatService {
 
     // カンバセーションの取得または作成
     if (request.conversationId) {
-      conversation = await this.conversationService.findById(request.conversationId);
+      conversation = await this.conversationService.findById(
+        request.conversationId,
+      );
     } else {
-      conversation = await this.conversationService.create(request.characterId);
+      // characterId は上記のバリデーションで undefined でないことが保証されている
+      conversation = await this.conversationService.create(
+        request.characterId!,
+      );
     }
 
     // キャラクター情報の取得
-    const character = await this.characterService.findById(conversation.characterId);
+    const character = await this.characterService.findById(
+      conversation.characterId,
+    );
 
     // システムメッセージの作成
     const systemMessage: ChatMessage[] =
@@ -61,7 +68,10 @@ export class ChatService {
     const response = await this.llmService.chat(messages);
 
     // カンバセーションにキャラの発言を追加する
-    await this.conversationService.addMessage(conversation.id, response.message);
+    await this.conversationService.addMessage(
+      conversation.id,
+      response.message,
+    );
 
     return {
       conversationId: conversation.id,

@@ -8,14 +8,14 @@ import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 export class ConversationEntity {
   /** カンバセーションID（UUID） */
   @PrimaryColumn({ type: 'text' })
-  id: string;
+  id!: string;
 
   /** 対象キャラクターID */
   @Index()
   @Column({ name: 'character_id', type: 'text' })
-  characterId: string;
+  characterId!: string;
 
   /** 作成日時（epoch ミリ秒） */
   @Column({ name: 'created_at', type: 'integer' })
-  createdAt: number;
+  createdAt!: number;
 }

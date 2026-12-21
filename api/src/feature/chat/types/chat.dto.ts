@@ -1,5 +1,5 @@
 export class ChatRequestDto {
-  message: string;
+  message!: string;
   characterId?: string;
   conversationId?: string;
 }

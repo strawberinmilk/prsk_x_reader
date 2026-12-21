@@ -9,21 +9,21 @@ import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 export class MessageEntity {
   /** 自動採番ID */
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   /** 所属カンバセーションID */
   @Column({ name: 'conversation_id', type: 'text' })
-  conversationId: string;
+  conversationId!: string;
 
   /** カンバセーション内の連番（0始まり） */
   @Column({ type: 'integer' })
-  seq: number;
+  seq!: number;
 
   /** メッセージの役割（user / assistant / system） */
   @Column({ type: 'text' })
-  role: string;
+  role!: string;
 
   /** メッセージ本文 */
   @Column({ type: 'text' })
-  content: string;
+  content!: string;
 }

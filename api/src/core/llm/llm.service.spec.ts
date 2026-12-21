@@ -30,7 +30,6 @@ describe('LlmService', () => {
   });
 
   it('should select strata by default', () => {
-    // @ts-ignore: テスト用の内部アクセス
     expect(service['provider'].name).toBe('strata');
   });
 
@@ -41,7 +40,7 @@ describe('LlmService', () => {
     }).compile();
 
     const ollamaService = module.get<LlmService>(LlmService);
-    // @ts-ignore: テスト用の内部アクセス
+
     expect(ollamaService['provider'].name).toBe('ollama');
     delete process.env.LLM_PROVIDER;
   });

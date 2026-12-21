@@ -13,7 +13,7 @@ describe('CharacterService', () => {
     const module: TestingModule = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           entities: [CharacterEntity],
           synchronize: true,
@@ -32,7 +32,7 @@ describe('CharacterService', () => {
 
   afterEach(async () => {
     // DB接続をクローズしてテスト間の干渉を防ぐ
-    await service['characterRepository'].manager.connection.close();
+    await service['characterRepository'].manager.connection.destroy();
   });
 
   it('should be defined', () => {
@@ -48,8 +48,8 @@ describe('CharacterService', () => {
 
       const mizuki = characters.find((c) => c.id === 'mizuki-akiyama');
       expect(mizuki).toBeDefined();
-      expect(mizuki.name).toBe('暁山瑞希');
-      expect(mizuki.prompt).toContain('暁山瑞希');
+      expect(mizuki!.name).toBe('暁山瑞希');
+      expect(mizuki!.prompt).toContain('暁山瑞希');
     });
   });
 

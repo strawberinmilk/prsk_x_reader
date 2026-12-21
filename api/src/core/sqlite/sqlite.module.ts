@@ -32,7 +32,7 @@ function resolveDatabasePath(): string {
   imports: [
     TypeOrmModule.forRootAsync({
       useFactory: () => ({
-        type: 'sqlite',
+        type: 'better-sqlite3',
         database: resolveDatabasePath(),
         entities: ENTITIES,
         // NOTE: 旧 CoreSqliteService は journalMode: 'WAL' で運用していた。
