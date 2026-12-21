@@ -26,4 +26,8 @@ export class MessageEntity {
   /** メッセージ本文 */
   @Column({ type: 'text' })
   content!: string;
+
+  /** Thinking（推論）の内容。assistant メッセージのみ設定される */
+  @Column({ name: 'thinking', type: 'text', nullable: true })
+  thinking!: string | null;
 }

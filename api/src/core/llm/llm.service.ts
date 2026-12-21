@@ -1,5 +1,6 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { ChatMessage, ChatResponse } from './types/chat-message';
+import { StreamCallback } from './types/stream-event';
 import { LlmProvider } from './providers/llm-provider.interface';
 import { OllamaProvider } from './providers/ollama.provider';
 import { StrataProvider } from './providers/strata.provider';
@@ -55,5 +56,19 @@ export class LlmService {
    */
   async chat(messages: ChatMessage[]): Promise<ChatResponse> {
     return this.provider.chat(messages);
+  }
+
+  /**
+   * LLMにチャットメッセージを送信し、応答をストリーミングで取得する
+   * プロバイダから届いた断片（thinking / content / 統計）をそのまま callback に流す
+   * @param messages 送信するチャットメッセージの配列
+   * @param callback 断片を受け取るコールバック
+   * @returns 共通形式の生成結果（本文・thinking・モデル名）
+   */
+  async chatStream(
+    messages: ChatMessage[],
+    callback: StreamCallback,
+  ): Promise<{ content: string; thinking?: string; model: string }> {
+    return this.provider.chatStream(messages, callback);
   }
 }

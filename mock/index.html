@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>チャット（会話一覧付き）</title>
+    <style>
+      body { font-family: sans-serif; max-width: 720px; margin: 0 auto; padding: 1em; }
+      .message { margin: 0.5em 0; white-space: pre-wrap; }
+      .thinking {
+        background: #f4f4f4;
+        border-left: 4px solid #bbb;
+        padding: 0.5em;
+        margin: 0.5em 0;
+        color: #555;
+        font-size: 0.9em;
+        white-space: pre-wrap;
+      }
+      .thinking .thinking-label { font-weight: bold; color: #888; }
+      .stats { color: #080; font-size: 0.85em; margin-top: 0.5em; }
+      textarea { width: 100%; min-height: 4em; }
+      button { margin: 0.5em 0; }
+      #chatLog { margin-top: 1em; }
+    </style>
   </head>
   <body>
     <h1>チャット</h1>

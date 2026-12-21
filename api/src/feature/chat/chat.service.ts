@@ -1,10 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ChatRole } from 'src/core/llm/types/chat-message';
+import { ChatRole, ChatResponse } from 'src/core/llm/types/chat-message';
 import { CharacterService } from 'src/lore/character/character.service';
 import { PromptService } from 'src/core/prompt/prompt.service';
 import { LlmService } from 'src/core/llm/llm.service';
 import { ConversationService } from 'src/core/conversation/conversation.service';
 import { ChatMessage } from 'src/core/llm/types/chat-message';
+import {
+  CompleteMessage,
+  StreamCallback,
+} from 'src/core/llm/types/stream-event';
 import { ChatRequestDto } from './types/chat.dto';
 import { Conversation } from 'src/core/conversation/types/conversation';
 
@@ -17,7 +21,17 @@ export class ChatService {
     private readonly conversationService: ConversationService,
   ) {}
 
-  async chat(request: ChatRequestDto) {
+  /**
+   * 一対一チャットをストリーミングで実行する
+   * LLMから届いた断片を onEvent 経由で呼び出し元（SSE等）へ中継する
+   * @param request チャットリクエスト
+   * @param onEvent ストリーミングイベントを受け取るコールバック
+   * @returns 会話IDと生成された応答
+   */
+  async chatStream(
+    request: ChatRequestDto,
+    onEvent: StreamCallback,
+  ): Promise<{ conversationId: string; response: ChatResponse }> {
     // 会話IDとキャラクターIDのバリデーション
     if (!request.characterId && !request.conversationId) {
       throw new BadRequestException(
@@ -64,18 +78,23 @@ export class ChatService {
       ...conversation.messages,
     ];
 
-    // LLMに送信する
-    const response = await this.llmService.chat(messages);
+    // LLMにストリーミング送信する（断片は onEvent 経由で中継）
+    const result = await this.llmService.chatStream(messages, onEvent);
 
-    // カンバセーションにキャラの発言を追加する
-    await this.conversationService.addMessage(
-      conversation.id,
-      response.message,
-    );
+    // thinking を含む完全なメッセージをカンバセーションに追加する
+    const completeMessage: CompleteMessage = {
+      role: ChatRole.Assistant,
+      content: result.content,
+      ...(result.thinking ? { thinking: result.thinking } : {}),
+    };
+    await this.conversationService.addMessage(conversation.id, completeMessage);
 
     return {
       conversationId: conversation.id,
-      response,
+      response: {
+        message: { role: ChatRole.Assistant, content: result.content },
+        model: result.model,
+      },
     };
   }
 }
