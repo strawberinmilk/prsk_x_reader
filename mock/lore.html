@@ -14,17 +14,16 @@
       <div id="characterList"></div>
       <hr />
       <h3>キャラクターの内容確認・更新</h3>
-      <input type="text" id="charUpdateId" placeholder="対象キャラクターID" />
-      <button id="loadCharacter">内容を読み込む</button>
+      <input type="text" id="charUpdateId" placeholder="対象キャラクターID" readonly />
       <input type="text" id="charEditName" placeholder="名前" />
-      <textarea id="charEditPrompt" placeholder="プロンプト"></textarea>
+      <textarea rows="16" cols="80" id="charEditPrompt" placeholder="プロンプト"></textarea>
       <input type="text" id="charEditContextIds" placeholder="contextIds (comma separated)" />
       <button id="updateCharacter">更新</button>
       <hr />
       <h3>新規キャラクター</h3>
       <input type="text" id="charId" placeholder="ID" />
       <input type="text" id="charName" placeholder="名前" />
-      <textarea id="charPrompt" placeholder="プロンプト"></textarea>
+      <textarea rows="16" cols="80" id="charPrompt" placeholder="プロンプト"></textarea>
       <input type="text" id="charContextIds" placeholder="contextIds (comma separated)" />
       <button id="createCharacter">作成</button>
     </section>
@@ -35,16 +34,15 @@
       <div id="contextList"></div>
       <hr />
       <h3>コンテキストの内容確認・更新</h3>
-      <input type="text" id="ctxUpdateId" placeholder="対象コンテキストID" />
-      <button id="loadContext">内容を読み込む</button>
+      <input type="text" id="ctxUpdateId" placeholder="対象コンテキストID" readonly />
       <input type="text" id="ctxEditName" placeholder="名前" />
-      <textarea id="ctxEditContent" placeholder="内容"></textarea>
+      <textarea rows="16" cols="80" id="ctxEditContent" placeholder="内容"></textarea>
       <button id="updateContext">更新</button>
       <hr />
       <h3>新規コンテキスト</h3>
       <input type="text" id="ctxId" placeholder="ID" />
       <input type="text" id="ctxName" placeholder="名前" />
-      <textarea id="ctxContent" placeholder="内容"></textarea>
+      <textarea rows="16" cols="80" id="ctxContent" placeholder="内容"></textarea>
       <button id="createContext">作成</button>
     </section>
 
