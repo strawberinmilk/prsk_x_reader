@@ -114,8 +114,11 @@ async function sendMessage() {
         if (!thinkingElement) {
           thinkingElement = appendThinking("");
         }
-        thinkingElement.querySelector(".thinking-body").textContent =
-          thinkingText;
+        const body = thinkingElement.querySelector(".thinking-body");
+        body.textContent = thinkingText;
+        // 追記ごとに行数制限を超えたか確認し、必要なら展開ボタンを出す
+        const toggle = thinkingElement.querySelector(".thinking-toggle");
+        updateThinkingOverflow(thinkingElement, toggle);
       }
 
       // 完了イベント：会話IDを控えて統計を表示する
@@ -164,8 +167,12 @@ function appendMessage(role, content) {
   return element;
 }
 
+// thinking 表示の行数制限（はみ出したら「展開」ボタンで全文表示）
+const THINKING_MAX_LINES = 6;
+
 /**
  * Thinking（推論）ブロックを追加する
+ * 行数制限のかかっているブロックを生成し、はみ出していれば展開ボタンを付与する
  * @param content 初期の内容（空でもよい）
  * @returns 追加されたDOM要素
  */
@@ -180,8 +187,42 @@ function appendThinking(content) {
   body.textContent = content;
   element.appendChild(label);
   element.appendChild(body);
+
+  // 展開ボタン（初期は非表示。行数超過時にのみ表示する）
+  const toggle = document.createElement("span");
+  toggle.className = "thinking-toggle";
+  toggle.textContent = "…全文を表示";
+  toggle.style.display = "none";
+  toggle.addEventListener("click", () => {
+    // 展開／折りたたみを切り替える
+    const expanded = element.classList.toggle("expanded");
+    toggle.textContent = expanded ? "…折りたたむ" : "…全文を表示";
+  });
+  element.appendChild(toggle);
+
   chatLog.appendChild(element);
+  updateThinkingOverflow(element, toggle);
   return element;
+}
+
+/**
+ * thinkingブロックの行数を確認し、制限を超えていれば展開ボタンを表示する
+ * @param element .thinking ブロックのDOM要素
+ * @param toggle 展開ボタン（<span>）のDOM要素
+ */
+function updateThinkingOverflow(element, toggle) {
+  // 1行あたりの高さ（0.9em × 行高1.5）を基準に行数を算出する
+  const lineHeight = parseFloat(getComputedStyle(element).fontSize) * 1.5;
+  const body = element.querySelector(".thinking-body");
+  const lineCount = Math.ceil(body.scrollHeight / lineHeight);
+
+  if (lineCount > THINKING_MAX_LINES) {
+    toggle.style.display = "";
+  } else {
+    toggle.style.display = "none";
+    element.classList.remove("expanded");
+    toggle.textContent = "…全文を表示";
+  }
 }
 
 /**
