@@ -9,8 +9,8 @@ import { ChatMessage, ChatRole } from '../llm/types/chat-message';
 export class PromptService {
   constructor(private readonly contextService: ContextService) {}
 
-  buildCharacterPrompt(character: Character): ChatMessage[] {
-    const contextPrompt = this.buildContextPrompt(character);
+  async buildCharacterPrompt(character: Character): Promise<ChatMessage[]> {
+    const contextPrompt = await this.buildContextPrompt(character);
 
     return [
       {
@@ -34,13 +34,18 @@ ${contextPrompt.map((context) => `<context>\n${context}\n</context>`).join('\n\n
     ];
   }
 
-  buildScenePrompt(characters: Character[]): string {
+  async buildScenePrompt(characters: Character[]): Promise<string> {
+    // 各キャラクターのコンテキストを非同期で取得する
+    const contextPromptsPerCharacter = await Promise.all(
+      characters.map((character) => this.buildContextPrompt(character)),
+    );
+
     const characterPrompts = characters
       .map(
-        (character) => `
+        (character, index) => `
 ## ${character.name}
 
-${this.buildContextPrompt(character)}
+${contextPromptsPerCharacter[index].join('\n\n')}
 
 ### キャラクター設定
 
@@ -115,8 +120,8 @@ dialogueだけを連続させる必要はありません。
 `;
   }
 
-  private buildContextPrompt(character: Character): string[] {
-    const contexts = this.contextService.findByIds(character.contextIds);
+  private async buildContextPrompt(character: Character): Promise<string[]> {
+    const contexts = await this.contextService.findByIds(character.contextIds);
 
     return contexts.map((context) => {
       return `# 世界観・追加コンテキスト  **${context.name}**  ---  ${context.content}`;

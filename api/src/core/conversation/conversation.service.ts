@@ -1,65 +1,53 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
-import { ChatMessage } from 'src/core/llm/types/chat-message';
+import { ChatMessage, ChatRole } from 'src/core/llm/types/chat-message';
 import { Conversation } from 'src/core/conversation/types/conversation';
-import { BadRequestException } from '@nestjs/common';
-import { ChatRole } from 'src/core/llm/types/chat-message';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
+import { ConversationEntity } from 'src/core/conversation/entities/conversation.entity';
+import { MessageEntity } from 'src/core/conversation/entities/message.entity';
 
+/**
+ * カンバセーションの永続化サービス
+ * TypeORM のリポジトリ経由で conversations / messages テーブルを操作する
+ */
 @Injectable()
 export class ConversationService {
-  constructor(private readonly sqliteService: CoreSqliteService) {
-    // テーブル作成
-    this.sqliteService.exec(`
-      CREATE TABLE IF NOT EXISTS conversations (
-        id TEXT PRIMARY KEY,
-        character_id TEXT NOT NULL,
-        created_at INTEGER NOT NULL DEFAULT (unixepoch())
-      );
-    `);
-
-    this.sqliteService.exec(`
-      CREATE TABLE IF NOT EXISTS messages (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        conversation_id TEXT NOT NULL,
-        seq INTEGER NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        FOREIGN KEY (conversation_id) REFERENCES conversations(id)
-      );
-    `);
-
-    this.sqliteService.exec(`
-      CREATE INDEX IF NOT EXISTS idx_messages_conversation_seq
-        ON messages (conversation_id, seq);
-    `);
-  }
+  constructor(
+    @InjectRepository(ConversationEntity)
+    private readonly conversationRepository: Repository<ConversationEntity>,
+    @InjectRepository(MessageEntity)
+    private readonly messageRepository: Repository<MessageEntity>,
+  ) {}
 
   /**
    * 全カンバセーションの概要を取得する
    * @returns カンバセーションのリスト（作成新しい順）
    */
-  findAll(): { id: string; characterId: string; createdAt: number; messageCount: number }[] {
-    const rows = this.sqliteService
-      .prepare(
-        `SELECT c.id, c.character_id, c.created_at,
-                (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS message_count
-         FROM conversations c
-         ORDER BY c.created_at DESC`,
-      )
-      .all() as {
-      id: string;
-      character_id: string;
-      created_at: number;
-      message_count: number;
-    }[];
+  async findAll(): Promise<
+    { id: string; characterId: string; createdAt: number; messageCount: number }[]
+  > {
+    // 作成日時が新しい順に全カンバセーションを取得する
+    const conversations = await this.conversationRepository.find({
+      order: { createdAt: 'DESC' },
+    });
 
-    return rows.map((row) => ({
-      id: row.id,
-      characterId: row.character_id,
-      createdAt: row.created_at,
-      messageCount: row.message_count,
-    }));
+    const summaries = [];
+    for (const conversation of conversations) {
+      // 各カンバセーションのメッセージ数を数える
+      const messageCount = await this.messageRepository.count({
+        where: { conversationId: conversation.id },
+      });
+
+      summaries.push({
+        id: conversation.id,
+        characterId: conversation.characterId,
+        createdAt: conversation.createdAt,
+        messageCount,
+      });
+    }
+
+    return summaries;
   }
 
   /**
@@ -67,7 +55,7 @@ export class ConversationService {
    * @param characterId キャラクターID
    * @returns 作成されたカンバセーション
    */
-  create(characterId: string): Conversation {
+  async create(characterId: string): Promise<Conversation> {
     const conversation: Conversation = {
       id: randomUUID(),
       characterId,
@@ -75,11 +63,11 @@ export class ConversationService {
     };
 
     // 新規作成されたカンバセーションを保存する
-    this.sqliteService
-      .prepare(
-        'INSERT INTO conversations (id, character_id, created_at) VALUES (?, ?, ?)',
-      )
-      .run(conversation.id, characterId, Date.now());
+    await this.conversationRepository.save({
+      id: conversation.id,
+      characterId,
+      createdAt: Date.now(),
+    });
 
     return conversation;
   }
@@ -89,26 +77,24 @@ export class ConversationService {
    * @param id カンバセーションID
    * @returns 指定されたIDのカンバセーション
    */
-  findById(id: string): Conversation {
+  async findById(id: string): Promise<Conversation> {
     // DBからカンバセーションのメタ情報を取得する
-    const row = this.sqliteService
-      .prepare('SELECT character_id FROM conversations WHERE id = ?')
-      .get(id) as { character_id?: string } | undefined;
+    const entity = await this.conversationRepository.findOne({ where: { id } });
 
     // カンバセーションが存在しない場合は例外をスローする
-    if (!row) {
+    if (!entity) {
       throw new BadRequestException(`Conversation not found: ${id}`);
     }
 
-    const messages = this.sqliteService
-      .prepare(
-        'SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY seq',
-      )
-      .all(id) as { role: string; content: string }[];
+    // メッセージをseq順に取得する
+    const messages = await this.messageRepository.find({
+      where: { conversationId: id },
+      order: { seq: 'ASC' },
+    });
 
     return {
       id,
-      characterId: row.character_id as string,
+      characterId: entity.characterId,
       messages: messages.map((m) => ({ role: m.role as ChatRole, content: m.content })),
     };
   }
@@ -118,23 +104,23 @@ export class ConversationService {
    * @param conversationId カンバセーションID
    * @param message 追加するメッセージ
    */
-  addMessage(conversationId: string, message: ChatMessage): void {
+  async addMessage(conversationId: string, message: ChatMessage): Promise<void> {
     // 存在確認のためカンバセーションを取得する（存在しなければ例外）
-    this.findById(conversationId);
+    await this.findById(conversationId);
 
     // 次に挿入するseq番号を取得する
-    const row = this.sqliteService
-      .prepare(
-        'SELECT COALESCE(MAX(seq), -1) AS max_seq FROM messages WHERE conversation_id = ?',
-      )
-      .get(conversationId) as { max_seq?: number } | undefined;
-    const seq = (row?.max_seq ?? -1) + 1;
+    const lastMessage = await this.messageRepository.findOne({
+      where: { conversationId },
+      order: { seq: 'DESC' },
+    });
+    const seq = lastMessage ? lastMessage.seq + 1 : 0;
 
     // メッセージをDBに追加する
-    this.sqliteService
-      .prepare(
-        'INSERT INTO messages (conversation_id, seq, role, content) VALUES (?, ?, ?, ?)',
-      )
-      .run(conversationId, seq, message.role, message.content);
+    await this.messageRepository.save({
+      conversationId,
+      seq,
+      role: message.role,
+      content: message.content,
+    });
   }
 }

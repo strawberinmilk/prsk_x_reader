@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { CharacterService } from './character.service';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
+import { CharacterEntity } from './entities/character.entity';
 
 describe('CharacterService', () => {
   let service: CharacterService;
@@ -10,10 +11,28 @@ describe('CharacterService', () => {
     process.env.DATA_DIR = ':memory:';
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [CoreSqliteService, CharacterService],
+      imports: [
+        TypeOrmModule.forRoot({
+          type: 'sqlite',
+          database: ':memory:',
+          entities: [CharacterEntity],
+          synchronize: true,
+          dropSchema: true, // 各テストで毎回クリーンなDBにする
+        }),
+        TypeOrmModule.forFeature([CharacterEntity]),
+      ],
+      providers: [CharacterService],
     }).compile();
 
     service = module.get<CharacterService>(CharacterService);
+
+    // 非同期の seed 処理を待つ
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  afterEach(async () => {
+    // DB接続をクローズしてテスト間の干渉を防ぐ
+    await service['characterRepository'].manager.connection.close();
   });
 
   it('should be defined', () => {
@@ -21,8 +40,8 @@ describe('CharacterService', () => {
   });
 
   describe('seed', () => {
-    it('should seed default characters from docs on first run', () => {
-      const characters = service.findAll();
+    it('should seed default characters from docs on first run', async () => {
+      const characters = await service.findAll();
 
       // 既定キャラが seed されていること
       expect(characters.length).toBeGreaterThanOrEqual(4);
@@ -35,24 +54,27 @@ describe('CharacterService', () => {
   });
 
   describe('findById', () => {
-    it('should throw when character does not exist', () => {
-      expect(() => service.findById('nonexistent')).toThrow();
+    it('should throw when character does not exist', async () => {
+      await expect(service.findById('nonexistent')).rejects.toThrow();
     });
   });
 
   describe('CRUD', () => {
-    it('should create, update and remove a character', () => {
-      const created = service.create({
+    it('should create, update and remove a character', async () => {
+      const created = await service.create({
         id: 'test-character',
         name: 'テストキャラ',
         prompt: 'テストプロンプト',
         contextIds: ['project-sekai'],
       });
 
-      const found = service.findById('test-character');
-      expect(found).toEqual(created);
+      const found = await service.findById('test-character');
+      expect(found.id).toBe(created.id);
+      expect(found.name).toBe(created.name);
+      expect(found.prompt).toBe(created.prompt);
+      expect(found.contextIds).toEqual(created.contextIds);
 
-      const updated = service.update('test-character', {
+      const updated = await service.update('test-character', {
         name: 'テストキャラ2',
         prompt: 'テストプロンプト2',
         contextIds: [],
@@ -60,8 +82,8 @@ describe('CharacterService', () => {
       expect(updated.name).toBe('テストキャラ2');
       expect(updated.prompt).toBe('テストプロンプト2');
 
-      service.remove('test-character');
-      expect(() => service.findById('test-character')).toThrow();
+      await service.remove('test-character');
+      await expect(service.findById('test-character')).rejects.toThrow();
     });
   });
 });

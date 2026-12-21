@@ -32,13 +32,13 @@ export class ChatService {
 
     // カンバセーションの取得または作成
     if (request.conversationId) {
-      conversation = this.conversationService.findById(request.conversationId);
+      conversation = await this.conversationService.findById(request.conversationId);
     } else {
-      conversation = this.conversationService.create(request.characterId);
+      conversation = await this.conversationService.create(request.characterId);
     }
 
     // キャラクター情報の取得
-    const character = this.characterService.findById(conversation.characterId);
+    const character = await this.characterService.findById(conversation.characterId);
 
     // システムメッセージの作成
     // const systemMessage: ChatMessage[] = [
@@ -49,7 +49,7 @@ export class ChatService {
     // ];
 
     const systemMessage: ChatMessage[] =
-      this.promptService.buildCharacterPrompt(character);
+      await this.promptService.buildCharacterPrompt(character);
 
     // ユーザメッセージの整形
     const userMessage: ChatMessage = {
@@ -58,7 +58,7 @@ export class ChatService {
     };
 
     // カンバセーションにユーザーメッセージを追加する
-    this.conversationService.addMessage(conversation.id, userMessage);
+    await this.conversationService.addMessage(conversation.id, userMessage);
 
     // システムメッセージと会話履歴をまとめてLLMに送信する
     const messages: ChatMessage[] = [
@@ -70,7 +70,7 @@ export class ChatService {
     const response = await this.llmService.chat(messages);
 
     // カンバセーションにキャラの発言を追加する
-    this.conversationService.addMessage(conversation.id, response.message);
+    await this.conversationService.addMessage(conversation.id, response.message);
 
     return {
       conversationId: conversation.id,

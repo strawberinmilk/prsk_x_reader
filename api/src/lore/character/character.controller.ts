@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common';
 import { CharacterService } from './character.service';
 import { Character } from './types/character';
 
@@ -41,7 +41,7 @@ export class CharacterController {
    * @param character 更新する内容（id は無視される）
    * @returns 更新されたキャラクター
    */
-  @Post(':id')
+  @Put(':id')
   update(@Param('id') id: string, @Body() character: Omit<Character, 'id'>) {
     return this.characterService.update(id, character);
   }
@@ -50,9 +50,9 @@ export class CharacterController {
    * キャラクターを削除する
    * @param id 削除対象のキャラクターID
    */
-  @Post(':id/delete')
-  remove(@Param('id') id: string) {
-    this.characterService.remove(id);
+  @Delete(':id')
+  async remove(@Param('id') id: string) {
+    await this.characterService.remove(id);
     return { deleted: true };
   }
 }

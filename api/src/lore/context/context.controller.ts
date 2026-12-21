@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import { ContextService } from './context.service';
 import { Context } from './types/context';
 
@@ -21,8 +21,8 @@ export class ContextController {
    * @returns コンテキスト
    */
   @Get(':id')
-  findById(@Param('id') id: string) {
-    const context = this.contextService.findById(id);
+  async findById(@Param('id') id: string) {
+    const context = await this.contextService.findById(id);
     if (!context) {
       throw new NotFoundException(`Context not found: ${id}`);
     }
@@ -45,7 +45,7 @@ export class ContextController {
    * @param context 更新する内容（id は無視される）
    * @returns 更新されたコンテキスト
    */
-  @Post(':id')
+  @Put(':id')
   update(@Param('id') id: string, @Body() context: Omit<Context, 'id'>) {
     return this.contextService.update(id, context);
   }
@@ -54,9 +54,9 @@ export class ContextController {
    * コンテキストを削除する
    * @param id 削除対象のコンテキストID
    */
-  @Post(':id/delete')
-  remove(@Param('id') id: string) {
-    this.contextService.remove(id);
+  @Delete(':id')
+  async remove(@Param('id') id: string) {
+    await this.contextService.remove(id);
     return { deleted: true };
   }
 }
