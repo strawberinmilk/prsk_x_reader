@@ -22,8 +22,30 @@ async function refreshConversations() {
     item.style.cursor = "pointer";
     item.addEventListener("click", () => {
       conversationIdInput.value = conversation.id;
+      // 会話IDを指定した場合、過去の会話履歴を表示する
+      loadConversationLog(conversation.id);
     });
     conversationList.appendChild(item);
+  });
+}
+
+/**
+ * 会話IDを指定して過去の会話ログを取得・表示する
+ * @param conversationId 対象の会話ID
+ */
+async function loadConversationLog(conversationId) {
+  const res = await fetch(`${API_BASE}/conversations/${conversationId}`);
+  if (!res.ok) {
+    alert("会話ログの取得に失敗しました");
+    return;
+  }
+
+  const conversation = await res.json();
+
+  // 既存のログをクリアして、過去のメッセージを再表示する
+  chatLog.innerHTML = "";
+  conversation.messages.forEach((message) => {
+    appendMessage(message.role, message.content);
   });
 }
 
