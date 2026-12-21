@@ -5,8 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>チャット（会話一覧付き）</title>
     <style>
-      body { font-family: sans-serif; max-width: 720px; margin: 0 auto; padding: 1em; }
-      .message { margin: 0.5em 0; white-space: pre-wrap; }
+      body {
+        font-family: sans-serif;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 1em;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+      }
+      .message {
+        margin: 0.5em 0;
+        white-space: pre-wrap;
+      }
       .thinking {
         background: #f4f4f4;
         border-left: 4px solid #bbb;
@@ -16,11 +27,34 @@
         font-size: 0.9em;
         white-space: pre-wrap;
       }
-      .thinking .thinking-label { font-weight: bold; color: #888; }
-      .stats { color: #080; font-size: 0.85em; margin-top: 0.5em; }
-      textarea { width: 100%; min-height: 4em; }
-      button { margin: 0.5em 0; }
-      #chatLog { margin-top: 1em; }
+      .thinking .thinking-label {
+        font-weight: bold;
+        color: #888;
+      }
+      .stats {
+        color: #080;
+        font-size: 0.85em;
+        margin-top: 0.5em;
+      }
+      textarea {
+        width: 100%;
+        min-height: 4em;
+      }
+      button {
+        margin: 0.5em 0;
+      }
+      #chatLog {
+        margin-top: 1em;
+        flex: 1;
+      }
+      /* チャット入力欄は画面下部に固定表示 */
+      #chatInput {
+        position: sticky;
+        bottom: 0;
+        background: #fff;
+        padding-top: 0.5em;
+        border-top: 1px solid #ccc;
+      }
     </style>
   </head>
   <body>
@@ -33,14 +67,27 @@
     </section>
 
     <section>
-      <h2>チャット</h2>
-      <input type="text" id="characterId" placeholder="キャラクターID" value="mizuki-akiyama" />
-      <input type="text" id="conversationId" placeholder="会話ID（空なら新規作成）" />
-      <textarea id="newMessage" placeholder="新しいメッセージ"></textarea>
-      <button type="submit" id="sendButton">送信</button>
+      <h2>設定</h2>
+      <input
+        type="text"
+        id="characterId"
+        placeholder="キャラクターID"
+        value="mizuki-akiyama"
+      />
+      <input
+        type="text"
+        id="conversationId"
+        placeholder="会話ID（空なら新規作成）"
+      />
     </section>
 
     <div id="chatLog"></div>
+
+    <!-- チャット入力欄は画面下部に常に表示する -->
+    <section id="chatInput">
+      <textarea id="newMessage" placeholder="新しいメッセージ"></textarea>
+      <button type="submit" id="sendButton">送信</button>
+    </section>
 
     <script src="index.js"></script>
   </body>
