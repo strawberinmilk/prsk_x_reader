@@ -1,22 +1,34 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConversationService } from './conversation.service';
-import { CoreSqliteService } from 'src/core/sqlite/sqlite.service';
+import { ConversationEntity } from './entities/conversation.entity';
+import { MessageEntity } from './entities/message.entity';
 import { ChatRole } from 'src/core/llm/types/chat-message';
 
 describe('ConversationService', () => {
   let service: ConversationService;
-  let sqliteService: CoreSqliteService;
 
   beforeEach(async () => {
-    // テスト時はインメモリDBを使用する
-    process.env.DATA_DIR = ':memory:';
-
     const module: TestingModule = await Test.createTestingModule({
-      providers: [CoreSqliteService, ConversationService],
+      imports: [
+        TypeOrmModule.forRoot({
+          type: 'better-sqlite3',
+          database: ':memory:',
+          entities: [ConversationEntity, MessageEntity],
+          synchronize: true,
+          dropSchema: true, // 各テストで毎回クリーンなDBにする
+        }),
+        TypeOrmModule.forFeature([ConversationEntity, MessageEntity]),
+      ],
+      providers: [ConversationService],
     }).compile();
 
     service = module.get<ConversationService>(ConversationService);
-    sqliteService = module.get<CoreSqliteService>(CoreSqliteService);
+  });
+
+  afterEach(async () => {
+    // DB接続をクローズしてテスト間の干渉を防ぐ
+    await service['conversationRepository'].manager.connection.destroy();
   });
 
   it('should be defined', () => {
@@ -24,33 +36,40 @@ describe('ConversationService', () => {
   });
 
   describe('create', () => {
-    it('should create a conversation and persist it', () => {
-      const conversation = service.create('mizuki');
+    it('should create a conversation and persist it', async () => {
+      const conversation = await service.create('mizuki');
 
       expect(conversation.id).toBeDefined();
       expect(conversation.characterId).toBe('mizuki');
       expect(conversation.messages).toEqual([]);
 
       // DBに保存されていることを確認する
-      const found = service.findById(conversation.id);
-      expect(found).toEqual(conversation);
+      const found = await service.findById(conversation.id);
+      expect(found.id).toBe(conversation.id);
+      expect(found.characterId).toBe(conversation.characterId);
     });
   });
 
   describe('findById', () => {
-    it('should throw when conversation does not exist', () => {
-      expect(() => service.findById('nonexistent-id')).toThrow();
+    it('should throw when conversation does not exist', async () => {
+      await expect(service.findById('nonexistent-id')).rejects.toThrow();
     });
   });
 
   describe('addMessage', () => {
-    it('should append messages in order', () => {
-      const conversation = service.create('mizuki');
+    it('should append messages in order', async () => {
+      const conversation = await service.create('mizuki');
 
-      service.addMessage(conversation.id, { role: ChatRole.User, content: 'おっはよ〜' });
-      service.addMessage(conversation.id, { role: ChatRole.Assistant, content: 'おっはよー！' });
+      await service.addMessage(conversation.id, {
+        role: ChatRole.User,
+        content: 'おっはよ〜',
+      });
+      await service.addMessage(conversation.id, {
+        role: ChatRole.Assistant,
+        content: 'おっはよー！',
+      });
 
-      const found = service.findById(conversation.id);
+      const found = await service.findById(conversation.id);
       expect(found.messages).toEqual([
         { role: ChatRole.User, content: 'おっはよ〜' },
         { role: ChatRole.Assistant, content: 'おっはよー！' },

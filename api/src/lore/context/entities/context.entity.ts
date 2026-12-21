@@ -8,13 +8,13 @@ import { Column, Entity, PrimaryColumn } from 'typeorm';
 export class ContextEntity {
   /** コンテキストID */
   @PrimaryColumn({ type: 'text' })
-  id: string;
+  id!: string;
 
   /** 表示名 */
   @Column({ type: 'text' })
-  name: string;
+  name!: string;
 
   /** 世界観の説明文 */
   @Column({ type: 'text' })
-  content: string;
+  content!: string;
 }

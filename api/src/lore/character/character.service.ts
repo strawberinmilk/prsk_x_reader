@@ -73,7 +73,10 @@ export class CharacterService {
    * @param character 更新する内容（id は無視される）
    * @returns 更新されたキャラクター
    */
-  async update(id: string, character: Omit<Character, 'id'>): Promise<Character> {
+  async update(
+    id: string,
+    character: Omit<Character, 'id'>,
+  ): Promise<Character> {
     const entity = await this.characterRepository.findOne({ where: { id } });
 
     if (!entity) {

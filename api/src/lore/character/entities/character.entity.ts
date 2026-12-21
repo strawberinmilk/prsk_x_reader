@@ -8,17 +8,17 @@ import { Column, Entity, PrimaryColumn } from 'typeorm';
 export class CharacterEntity {
   /** キャラクターID（Loreファイル名由来のスラッグ） */
   @PrimaryColumn({ type: 'text' })
-  id: string;
+  id!: string;
 
   /** 表示名 */
   @Column({ type: 'text' })
-  name: string;
+  name!: string;
 
   /** システムプロンプト（Loreファイルの内容） */
   @Column({ type: 'text' })
-  prompt: string;
+  prompt!: string;
 
   /** 参照するコンテキストIDのリスト（JSON文字列で保存） */
   @Column({ name: 'context_ids', type: 'text' })
-  contextIds: string;
+  contextIds!: string;
 }

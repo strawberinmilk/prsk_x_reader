@@ -10,7 +10,7 @@ describe('ContextService', () => {
     const module: TestingModule = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           entities: [ContextEntity],
           synchronize: true,
@@ -29,7 +29,7 @@ describe('ContextService', () => {
 
   afterEach(async () => {
     // DB接続をクローズしてテスト間の干渉を防ぐ
-    await service['contextRepository'].manager.connection.close();
+    await service['contextRepository'].manager.connection.destroy();
   });
 
   it('should be defined', () => {
@@ -45,13 +45,16 @@ describe('ContextService', () => {
 
       const niigo = contexts.find((c) => c.id === 'niigo');
       expect(niigo).toBeDefined();
-      expect(niigo.name).toBe('25時、ナイトコードで。');
+      expect(niigo!.name).toBe('25時、ナイトコードで。');
     });
   });
 
   describe('findByIds', () => {
     it('should return only existing contexts', async () => {
-      const contexts = await service.findByIds(['project-sekai', 'nonexistent']);
+      const contexts = await service.findByIds([
+        'project-sekai',
+        'nonexistent',
+      ]);
 
       expect(contexts.length).toBe(1);
       expect(contexts[0].id).toBe('project-sekai');
@@ -73,8 +76,8 @@ describe('ContextService', () => {
         name: 'テストコンテキスト2',
         content: 'テスト内容2',
       });
-      expect(updated.name).toBe('テストコンテキスト2');
-      expect(updated.content).toBe('テスト内容2');
+      expect(updated!.name).toBe('テストコンテキスト2');
+      expect(updated!.content).toBe('テスト内容2');
 
       await service.remove('test-context');
       expect(await service.findById('test-context')).toBeNull();

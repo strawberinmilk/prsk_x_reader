@@ -25,7 +25,12 @@ export class ConversationService {
    * @returns カンバセーションのリスト（作成新しい順）
    */
   async findAll(): Promise<
-    { id: string; characterId: string; createdAt: number; messageCount: number }[]
+    {
+      id: string;
+      characterId: string;
+      createdAt: number;
+      messageCount: number;
+    }[]
   > {
     // 作成日時が新しい順に全カンバセーションを取得する
     const conversations = await this.conversationRepository.find({
@@ -95,7 +100,10 @@ export class ConversationService {
     return {
       id,
       characterId: entity.characterId,
-      messages: messages.map((m) => ({ role: m.role as ChatRole, content: m.content })),
+      messages: messages.map((m) => ({
+        role: m.role as ChatRole,
+        content: m.content,
+      })),
     };
   }
 
@@ -104,7 +112,10 @@ export class ConversationService {
    * @param conversationId カンバセーションID
    * @param message 追加するメッセージ
    */
-  async addMessage(conversationId: string, message: ChatMessage): Promise<void> {
+  async addMessage(
+    conversationId: string,
+    message: ChatMessage,
+  ): Promise<void> {
     // 存在確認のためカンバセーションを取得する（存在しなければ例外）
     await this.findById(conversationId);
 
