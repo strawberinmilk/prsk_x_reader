@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ChatRole } from 'src/core/llm/types/chat-message';
 import { CharacterService } from 'src/lore/character/character.service';
-import { ContextService } from 'src/lore/context/context.service';
 import { PromptService } from 'src/core/prompt/prompt.service';
 import { LlmService } from 'src/core/llm/llm.service';
 import { ConversationService } from 'src/core/conversation/conversation.service';
@@ -14,7 +13,6 @@ export class ChatService {
   constructor(
     private readonly llmService: LlmService,
     private readonly characterService: CharacterService,
-    private readonly contextService: ContextService,
     private readonly promptService: PromptService,
     private readonly conversationService: ConversationService,
   ) {}
@@ -41,13 +39,6 @@ export class ChatService {
     const character = await this.characterService.findById(conversation.characterId);
 
     // システムメッセージの作成
-    // const systemMessage: ChatMessage[] = [
-    //   {
-    //     role: 'system',
-    //     content: this.promptService.buildCharacterPrompt(character),
-    //   },
-    // ];
-
     const systemMessage: ChatMessage[] =
       await this.promptService.buildCharacterPrompt(character);
 
