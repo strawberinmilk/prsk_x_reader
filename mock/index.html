@@ -18,7 +18,8 @@
         margin: 0.5em 0;
         white-space: pre-wrap;
       }
-      /* thinking は行数制限（既定: 6行）とし、はみ出したら展開ボタンで全文表示 */
+      /* thinking は行数制限（既定: 6行、JS の THINKING_MAX_LINES と連動）とし、
+         はみ出したら展開ボタンで全文表示。max-height は JS が行数計算後に設定する */
       .thinking {
         background: #f4f4f4;
         border-left: 4px solid #bbb;
@@ -27,8 +28,10 @@
         color: #555;
         font-size: 0.9em;
         white-space: pre-wrap;
-        max-height: calc(0.9em * 1.5 * 6); /* 行高1.5 × 6行 */
         overflow: hidden;
+      }
+      .thinking.limit {
+        max-height: var(--thinking-max-height);
       }
       .thinking.expanded {
         max-height: none;

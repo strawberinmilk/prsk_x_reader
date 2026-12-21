@@ -116,9 +116,26 @@ async function sendMessage() {
         }
         const body = thinkingElement.querySelector(".thinking-body");
         body.textContent = thinkingText;
-        // 追記ごとに行数制限を超えたか確認し、必要なら展開ボタンを出す
-        const toggle = thinkingElement.querySelector(".thinking-toggle");
-        updateThinkingOverflow(thinkingElement, toggle);
+        // 追記ごとの判定は laid out されないため行わない
+        // （行数制限と展開ボタンはストリーム終了後に一度だけ判定する）
+      }
+
+      // 完了イベント：thinking の行数制限判定を行い、統計を表示する
+      if (event.type === "done") {
+        // ストリーミング中に蓄積した thinking を最終判定に掛ける
+        // （行数超過時だけ max-height を適用し、展開ボタンを出す）
+        if (thinkingElement && thinkingText.length > 0) {
+          const toggle = thinkingElement.querySelector(".thinking-toggle");
+          updateThinkingOverflow(thinkingElement, toggle);
+        }
+
+        // 会話IDを控えて統計を表示する
+        if (event.conversationId) {
+          conversationIdInput.value = event.conversationId;
+        }
+        if (event.stats) {
+          appendStats(event.stats);
+        }
       }
 
       // 完了イベント：会話IDを控えて統計を表示する
@@ -214,13 +231,32 @@ function updateThinkingOverflow(element, toggle) {
   // 1行あたりの高さ（0.9em × 行高1.5）を基準に行数を算出する
   const lineHeight = parseFloat(getComputedStyle(element).fontSize) * 1.5;
   const body = element.querySelector(".thinking-body");
-  const lineCount = Math.ceil(body.scrollHeight / lineHeight);
+  // overflow: hidden 配下では scrollHeight が剪定された高さを返すため
+  // 制限なしのクローンで全文の実測高さを取る
+  const probe = body.cloneNode(true);
+  probe.style.cssText =
+    "position: absolute; visibility: hidden; max-height: none; overflow: visible; width: " +
+    body.offsetWidth +
+    "px;";
+  chatLog.appendChild(probe);
+  const fullHeight = probe.offsetHeight;
+  chatLog.removeChild(probe);
+  const lineCount = Math.ceil(fullHeight / lineHeight);
+
+  // 制限行数の高さをカスタムプロパティとして受け渡し、CSS(.thinking.limit)で適用する
+  element.style.setProperty(
+    "--thinking-max-height",
+    `${lineHeight * THINKING_MAX_LINES}px`,
+  );
 
   if (lineCount > THINKING_MAX_LINES) {
+    // 行数超過：max-height を適用して切り詰め、展開ボタンを出す
+    element.classList.add("limit");
     toggle.style.display = "";
   } else {
+    // 制限内：切り詰めを解除し、ボタンは隠す
+    element.classList.remove("limit");
     toggle.style.display = "none";
-    element.classList.remove("expanded");
     toggle.textContent = "…全文を表示";
   }
 }
