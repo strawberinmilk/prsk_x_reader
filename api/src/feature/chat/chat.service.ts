@@ -73,9 +73,12 @@ export class ChatService {
     await this.conversationService.addMessage(conversation.id, userMessage);
 
     // システムメッセージと会話履歴をまとめてLLMに送信する
+    // findById で復元した履歴には今回の userMessage が含まれないため、
+    // 送信時は会話履歴の末尾に今回のメッセージを追加して整合させる
     const messages: ChatMessage[] = [
       ...systemMessage,
       ...conversation.messages,
+      userMessage,
     ];
 
     // LLMにストリーミング送信する（断片は onEvent 経由で中継）
