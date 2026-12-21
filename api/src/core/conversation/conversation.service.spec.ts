@@ -54,6 +54,27 @@ describe('ConversationService', () => {
     it('should throw when conversation does not exist', async () => {
       await expect(service.findById('nonexistent-id')).rejects.toThrow();
     });
+
+    it('should return conversation with message history ordered by seq', async () => {
+      const conversation = await service.create('mizuki');
+
+      await service.addMessage(conversation.id, {
+        role: ChatRole.User,
+        content: '1件目',
+      });
+      await service.addMessage(conversation.id, {
+        role: ChatRole.Assistant,
+        content: '2件目',
+      });
+
+      const found = await service.findById(conversation.id);
+      expect(found.id).toBe(conversation.id);
+      expect(found.characterId).toBe('mizuki');
+      expect(found.messages).toEqual([
+        { role: ChatRole.User, content: '1件目' },
+        { role: ChatRole.Assistant, content: '2件目' },
+      ]);
+    });
   });
 
   describe('addMessage', () => {
