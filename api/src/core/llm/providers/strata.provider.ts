@@ -4,8 +4,14 @@ import {
   ChatResponse,
   ChatRole,
   OpenAIChatResponse,
+  OpenAIChatCompletionChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
+import {
+  StreamCallback,
+  StreamEventType,
+  StreamStats,
+} from '../types/stream-event';
 
 @Injectable()
 export class StrataProvider implements LlmProvider {
@@ -23,6 +29,122 @@ export class StrataProvider implements LlmProvider {
    * @returns 共通形式の応答
    */
   async chat(messages: ChatMessage[]): Promise<ChatResponse> {
+    const response = await this.sendRequest(messages, { stream: false });
+    return this.toChatResponse(response);
+  }
+
+  /**
+   * strataのOpenAI互換 /v1/chat/completions にストリーミングで送信する
+   * 届いたチャンクを OpenAIChatCompletionChunk としてデコードし、
+   * thinking（reasoning）と本文（content）を callback に流す
+   * @param messages 送信するチャットメッセージの配列
+   * @param callback 断片を受け取るコールバック
+   * @returns 生成された応答（本文・thinking・モデル名）
+   */
+  async chatStream(
+    messages: ChatMessage[],
+    callback: StreamCallback,
+  ): Promise<{ content: string; thinking?: string; model: string }> {
+    const startedAt = Date.now();
+    const reader = await this.openStream(messages, callback);
+
+    let content = '';
+    let thinking = '';
+    let model = '';
+    // usage を含む統計チャンクを処理済みかを記録するフラグ
+    let statsSent = false;
+
+    // SSEの行を1行ずつデコードしてチャンクを処理する
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // 改行で区切られた各行を SSE data として処理する
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+
+        const payload = trimmed.slice('data:'.length).trim();
+        // ストリーミング終了マーカーは何もしない
+        if (payload === '[DONE]') continue;
+
+        try {
+          const chunk = JSON.parse(payload) as OpenAIChatCompletionChunk;
+          model = chunk.model ?? model;
+
+          // usage を含むチャンク（choices が空）からトークン数を取得する
+          if (chunk.usage && !statsSent) {
+            statsSent = true;
+            callback({
+              type: StreamEventType.Done,
+              stats: this.buildStats(
+                chunk.usage.completion_tokens,
+                chunk.usage.total_tokens,
+                content.length,
+                Date.now() - startedAt,
+              ),
+            });
+          }
+
+          const choice = chunk.choices[0];
+          if (!choice) continue;
+
+          const reasoning =
+            choice.delta.reasoning ?? choice.delta.reasoning_content ?? '';
+          const text = choice.delta.content ?? '';
+
+          if (reasoning) {
+            thinking += reasoning;
+            callback({ type: StreamEventType.Thinking, delta: reasoning });
+          }
+          if (text) {
+            content += text;
+            callback({ type: StreamEventType.Content, delta: text });
+          }
+        } catch {
+          // デコードに失敗した行はスキップする
+        }
+      }
+    }
+
+    // usage を含む統計チャンクが届かなかった場合は内容から近似値を計算する
+    if (!statsSent) {
+      callback({
+        type: StreamEventType.Done,
+        stats: this.buildStats(
+          undefined,
+          undefined,
+          content.length,
+          Date.now() - startedAt,
+        ),
+      });
+    }
+
+    return {
+      content,
+      thinking: thinking || undefined,
+      model,
+    };
+  }
+
+  /**
+   * OpenAI互換APIにチャットリクエストを送り、Response を返す
+   * @param messages 送信するチャットメッセージの配列
+   * @param options fetch に渡す追加のbodyオプション（stream など）
+   * @returns fetch の Response
+   */
+  private async sendRequest(
+    messages: ChatMessage[],
+    options: { stream: boolean },
+  ): Promise<Response> {
     try {
       const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
         method: 'POST',
@@ -32,7 +154,9 @@ export class StrataProvider implements LlmProvider {
         body: JSON.stringify({
           model: this.model,
           messages,
-          stream: false,
+          stream: options.stream,
+          // ストリーミング時にusage（トークン数）を最終チャンクで取得する
+          stream_options: options.stream ? { include_usage: true } : undefined,
           temperature: 0.6,
           top_p: 0.95,
         }),
@@ -44,23 +168,84 @@ export class StrataProvider implements LlmProvider {
         );
       }
 
-      const data = (await response.json()) as OpenAIChatResponse;
-
-      const choice = data.choices[0];
-      if (!choice) {
-        throw new BadRequestException('Strata returned no choices');
-      }
-
-      return {
-        message: {
-          role: choice.message.role ?? ChatRole.Assistant,
-          content: choice.message.content,
-        },
-        model: data.model,
-      };
+      return response;
     } catch (error) {
       console.error('Error occurred while chatting with Strata:', error);
       throw new BadRequestException('Failed to get response from LLM');
     }
+  }
+
+  /**
+   * 非ストリーミング応答を ChatResponse に変換する
+   * @param response sendRequest の戻り値の Response
+   * @returns 共通形式の応答
+   */
+  private async toChatResponse(response: Response): Promise<ChatResponse> {
+    const data = (await response.json()) as OpenAIChatResponse;
+
+    const choice = data.choices[0];
+    if (!choice) {
+      throw new BadRequestException('Strata returned no choices');
+    }
+
+    return {
+      message: {
+        role: choice.message.role ?? ChatRole.Assistant,
+        content: choice.message.content,
+      },
+      model: data.model,
+    };
+  }
+
+  /**
+   * ストリーミング用の Response を取得する
+   * @param messages 送信するチャットメッセージの配列
+   * @param callback エラー時に Error イベントを流すためのコールバック
+   * @returns 応答ボディの ReadableStream reader
+   */
+  private async openStream(
+    messages: ChatMessage[],
+    callback: StreamCallback,
+  ): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+    try {
+      const response = await this.sendRequest(messages, { stream: true });
+      if (!response.body) {
+        throw new BadRequestException('Strata returned empty stream');
+      }
+      return response.body.getReader();
+    } catch (error) {
+      callback({ type: StreamEventType.Error, error: 'Strata stream failed' });
+      console.error('Error occurred while streaming with Strata:', error);
+      throw new BadRequestException('Failed to get response from LLM');
+    }
+  }
+
+  /**
+   * ストリーム完了時の統計イベントを組み立てる
+   * @param completionTokens 生成トークン数（不明なら undefined）
+   * @param totalTokens 合計トークン数（不明なら undefined）
+   * @param contentChars 応答本文の文字数
+   * @param elapsedMs 生成時間（ミリ秒）
+   * @returns 統計情報
+   */
+  private buildStats(
+    completionTokens: number | undefined,
+    totalTokens: number | undefined,
+    contentChars: number,
+    elapsedMs: number,
+  ): StreamStats {
+    const tokensPerSec =
+      completionTokens && elapsedMs > 0
+        ? Number(((completionTokens / elapsedMs) * 1000).toFixed(2))
+        : undefined;
+
+    return {
+      model: this.model,
+      completionTokens,
+      totalTokens,
+      contentChars,
+      elapsedMs,
+      tokensPerSec,
+    };
   }
 }

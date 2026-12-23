@@ -1,4 +1,5 @@
 import { ChatMessage, ChatResponse } from '../types/chat-message';
+import { StreamCallback } from '../types/stream-event';
 
 /**
  * LLMプロバイダの共通インターフェース
@@ -14,4 +15,22 @@ export interface LlmProvider {
    * @returns 共通形式の応答
    */
   chat(messages: ChatMessage[]): Promise<ChatResponse>;
+
+  /**
+   * チャットメッセージを送信し、応答をストリーミングで取得する
+   * LLMから届いた断片（thinking / content / 統計）を callback に流す
+   * @param messages 送信するチャットメッセージの配列
+   * @param callback 断片を受け取るコールバック
+   */
+  chatStream(
+    messages: ChatMessage[],
+    callback: StreamCallback,
+  ): Promise<{
+    /** 生成された応答本文 */
+    content: string;
+    /** 生成された thinking 内容（なければ undefined） */
+    thinking?: string;
+    /** 応答に使用されたモデル名 */
+    model: string;
+  }>;
 }
