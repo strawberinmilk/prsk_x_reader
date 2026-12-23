@@ -107,4 +107,109 @@ describe('LLM provider timeout', () => {
       });
     });
   });
+
+  /**
+   * fetch の abort を AbortError として reject するモック
+   * （クライアント切断を模す。実 fetch の abort 挙動に合わせる）
+   */
+  function mockAbortingFetch(): {
+    mock: jest.Mock;
+    signalAborted: () => boolean;
+  } {
+    let aborted = false;
+    const mock = jest.fn((_url: string, init: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          aborted = true;
+          const err = new Error('The user aborted a request');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    });
+    global.fetch = mock as unknown as typeof global.fetch;
+    return { mock, signalAborted: () => aborted };
+  }
+
+  describe('StrataProvider.chatStream abort', () => {
+    it('should not call fetch when the signal is already aborted', async () => {
+      const { mock } = mockAbortingFetch();
+
+      const provider = new StrataProvider();
+      const controller = new AbortController();
+      controller.abort(new Error('client disconnected'));
+
+      await expect(
+        provider.chatStream(messages, () => {}, controller.signal),
+      ).rejects.toThrow('client disconnected');
+
+      // 切断済みならリクエスト自体を送らない
+      expect(mock).not.toHaveBeenCalled();
+    });
+
+    it('should abort the underlying fetch when the signal aborts mid-flight', async () => {
+      // タイムアウトより先に外部 abort されるよう長めにする
+      process.env.LLM_TIMEOUT_MS = '10000';
+      const { mock, signalAborted } = mockAbortingFetch();
+
+      const provider = new StrataProvider();
+      const controller = new AbortController();
+      const events: Array<{ type: string; error?: string }> = [];
+      const callback = (event: { type: string; error?: string }) => {
+        events.push(event);
+      };
+
+      const pending = provider.chatStream(messages, callback, controller.signal);
+      // fetch まで signal が届くのを待ってから切断する
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      // fetch の signal まで abort が伝播している
+      expect(signalAborted()).toBe(true);
+      // クライアント切断時は Error イベントも流さない
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe('OllamaProvider.chatStream abort', () => {
+    it('should not call fetch when the signal is already aborted', async () => {
+      const { mock } = mockAbortingFetch();
+
+      const provider = new OllamaProvider();
+      const controller = new AbortController();
+      controller.abort(new Error('client disconnected'));
+
+      await expect(
+        provider.chatStream(messages, () => {}, controller.signal),
+      ).rejects.toThrow('client disconnected');
+
+      // 切断済みならリクエスト自体を送らない
+      expect(mock).not.toHaveBeenCalled();
+    });
+
+    it('should abort the underlying fetch when the signal aborts mid-flight', async () => {
+      // タイムアウトより先に外部 abort されるよう長めにする
+      process.env.LLM_TIMEOUT_MS = '10000';
+      const { mock, signalAborted } = mockAbortingFetch();
+
+      const provider = new OllamaProvider();
+      const controller = new AbortController();
+      const events: Array<{ type: string; error?: string }> = [];
+      const callback = (event: { type: string; error?: string }) => {
+        events.push(event);
+      };
+
+      const pending = provider.chatStream(messages, callback, controller.signal);
+      // fetch まで signal が届くのを待ってから切断する
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      // fetch の signal まで abort が伝播している
+      expect(signalAborted()).toBe(true);
+      // クライアント切断時は Error イベントも流さない
+      expect(events).toEqual([]);
+    });
+  });
 });

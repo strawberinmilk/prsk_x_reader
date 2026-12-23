@@ -7,7 +7,11 @@ import {
   OpenAIChatCompletionChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
-import { LlmTimeoutError, fetchWithTimeout } from './fetch-timeout';
+import {
+  LlmTimeoutError,
+  fetchWithTimeout,
+  isAbortError,
+} from './fetch-timeout';
 import {
   StreamCallback,
   StreamEventType,
@@ -40,14 +44,16 @@ export class StrataProvider implements LlmProvider {
    * thinking（reasoning）と本文（content）を callback に流す
    * @param messages 送信するチャットメッセージの配列
    * @param callback 断片を受け取るコールバック
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に fetch を abort させる）
    * @returns 生成された応答（本文・thinking・モデル名）
    */
   async chatStream(
     messages: ChatMessage[],
     callback: StreamCallback,
+    signal?: AbortSignal,
   ): Promise<{ content: string; thinking?: string; model: string }> {
     const startedAt = Date.now();
-    const reader = await this.openStream(messages, callback);
+    const reader = await this.openStream(messages, callback, signal);
 
     let content = '';
     let thinking = '';
@@ -144,7 +150,7 @@ export class StrataProvider implements LlmProvider {
    */
   private async sendRequest(
     messages: ChatMessage[],
-    options: { stream: boolean },
+    options: { stream: boolean; signal?: AbortSignal },
   ): Promise<Response> {
     try {
       // fetchWithTimeout がレスポンスヘッダまでの待ちにタイムアウトを付与する
@@ -165,6 +171,8 @@ export class StrataProvider implements LlmProvider {
             temperature: 0.6,
             top_p: 0.95,
           }),
+          // クライアント切断などの外部 abort を fetch まで伝播させる
+          signal: options.signal,
         },
       );
 
@@ -180,6 +188,10 @@ export class StrataProvider implements LlmProvider {
       if (error instanceof LlmTimeoutError) {
         // タイムアウトは原因が分かりやすいメッセージをそのまま投げる
         throw new BadRequestException(error.message);
+      }
+      if (isAbortError(error)) {
+        // クライアント切断などの中断は BadRequest 扱いにしない
+        throw error;
       }
       throw new BadRequestException('Failed to get response from LLM');
     }
@@ -216,9 +228,15 @@ export class StrataProvider implements LlmProvider {
   private async openStream(
     messages: ChatMessage[],
     callback: StreamCallback,
+    signal?: AbortSignal,
   ): Promise<ReadableStreamDefaultReader<Uint8Array>> {
+    // 既に切断済みならリクエスト自体を送らない
+    signal?.throwIfAborted();
     try {
-      const response = await this.sendRequest(messages, { stream: true });
+      const response = await this.sendRequest(messages, {
+        stream: true,
+        signal,
+      });
       if (!response.body) {
         throw new BadRequestException('Strata returned empty stream');
       }
@@ -226,6 +244,11 @@ export class StrataProvider implements LlmProvider {
     } catch (error) {
       // sendRequest 内でタイムアウトは BadRequestException（原因が分かる
       // メッセージつき）に変換されるので、そちらのメッセージをそのまま流す
+      if (isAbortError(error)) {
+        // クライアント切断による中断は Error イベントも流さずにそのまま伝播する
+        console.error('Strata stream aborted:', error);
+        throw error;
+      }
       const message =
         error instanceof BadRequestException
           ? error.message

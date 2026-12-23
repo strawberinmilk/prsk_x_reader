@@ -246,5 +246,116 @@ describe('ChatService', () => {
         content: 'こんにちは',
       });
     });
+
+    describe('クライアント切断（AbortSignal）', () => {
+      /**
+       * 既存会話をモックして service を再生成するヘルパー
+       */
+      async function prepareConversation(): Promise<Conversation> {
+        const conversation: Conversation = {
+          id: 'conv-1',
+          characterId: 'char-1',
+          messages: [],
+        };
+        await buildService();
+        conversationFindById.mockResolvedValue(conversation);
+        return conversation;
+      }
+
+      it('AbortSignalがLlmService.chatStreamまで伝播される', async () => {
+        await prepareConversation();
+
+        const controller = new AbortController();
+        const request = new ChatRequestDto();
+        request.message = '質問';
+        request.conversationId = 'conv-1';
+
+        await service.chatStream(request, () => {}, controller.signal);
+
+        expect(llmChatStream).toHaveBeenCalledTimes(1);
+        // 第3引数に渡された AbortSignal がそのまま伝播していること
+        expect(llmChatStream.mock.calls[0][2]).toBe(controller.signal);
+      });
+
+      it('切断によりLLM呼び出しが中断された場合、未完成のassistantメッセージを保存しない', async () => {
+        await prepareConversation();
+
+        const controller = new AbortController();
+        // 切断は LLM 呼び出し中に発生する想定
+        llmChatStream.mockImplementation(() => {
+          controller.abort();
+          return Promise.reject(
+            Object.assign(new Error('The user aborted a request'), {
+              name: 'AbortError',
+            }),
+          );
+        });
+
+        const request = new ChatRequestDto();
+        request.message = '質問';
+        request.conversationId = 'conv-1';
+
+        await expect(
+          service.chatStream(request, () => {}, controller.signal),
+        ).rejects.toThrow('The user aborted a request');
+
+        // ユーザーメッセージのみ保存され、assistantメッセージは保存されない
+        expect(addMessage).toHaveBeenCalledTimes(1);
+        expect(addMessage).toHaveBeenNthCalledWith(1, 'conv-1', {
+          role: ChatRole.User,
+          content: '質問',
+        });
+      });
+
+      it('abort後にLLMが完了した場合でも、未完成の応答を保存せずresponseがnullで返る', async () => {
+        await prepareConversation();
+
+        const controller = new AbortController();
+        const request = new ChatRequestDto();
+        request.message = '質問';
+        request.conversationId = 'conv-1';
+
+        // LLM 呼び出しの完了直前に切断された状態を再現する
+        const promise = service.chatStream(request, () => {}, controller.signal);
+        // chatStream 内の await 解決前に abort 済み状態にする
+        controller.abort();
+        const result = await promise;
+
+        expect(result).toEqual({
+          conversationId: 'conv-1',
+          response: null,
+        });
+        // ユーザーメッセージのみ保存され、assistantメッセージは保存されない
+        expect(addMessage).toHaveBeenCalledTimes(1);
+        expect(addMessage).toHaveBeenNthCalledWith(1, 'conv-1', {
+          role: ChatRole.User,
+          content: '質問',
+        });
+      });
+
+      it('signal未指定時は従来どおり応答が保存される（正常完了時の挙動不変）', async () => {
+        await prepareConversation();
+
+        const request = new ChatRequestDto();
+        request.message = '質問';
+        request.conversationId = 'conv-1';
+
+        const result = await service.chatStream(request, () => {});
+
+        expect(result).toEqual({
+          conversationId: 'conv-1',
+          response: {
+            message: { role: ChatRole.Assistant, content: 'llm応答' },
+            model: 'test-model',
+          },
+        });
+        // ユーザーメッセージとassistantメッセージの2件が保存される
+        expect(addMessage).toHaveBeenCalledTimes(2);
+        expect(addMessage).toHaveBeenNthCalledWith(2, 'conv-1', {
+          role: ChatRole.Assistant,
+          content: 'llm応答',
+        });
+      });
+    });
   });
 });
