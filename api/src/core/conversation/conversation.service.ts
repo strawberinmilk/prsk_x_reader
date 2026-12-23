@@ -38,22 +38,18 @@ export class ConversationService {
       order: { createdAt: 'DESC' },
     });
 
-    const summaries = [];
-    for (const conversation of conversations) {
-      // 各カンバセーションのメッセージ数を数える
-      const messageCount = await this.messageRepository.count({
-        where: { conversationId: conversation.id },
-      });
+    // メッセージ数をカンバセーション単位で一度に集計する（N+1 を回避）
+    // GROUP BY によりクエリ発行回数は定数回に抑える
+    const messageCounts = await this.countMessagesByConversation(
+      conversations.map((conversation) => conversation.id),
+    );
 
-      summaries.push({
-        id: conversation.id,
-        characterId: conversation.characterId,
-        createdAt: conversation.createdAt,
-        messageCount,
-      });
-    }
-
-    return summaries;
+    return conversations.map((conversation) => ({
+      id: conversation.id,
+      characterId: conversation.characterId,
+      createdAt: conversation.createdAt,
+      messageCount: messageCounts.get(conversation.id) ?? 0,
+    }));
   }
 
   /**
@@ -123,8 +119,13 @@ export class ConversationService {
     conversationId: string,
     message: ChatMessage | CompleteMessage,
   ): Promise<void> {
-    // 存在確認のためカンバセーションを取得する（存在しなければ例外）
-    await this.findById(conversationId);
+    // 存在確認は件数だけを確認し、メッセージ履歴は取得しない
+    const exists = await this.conversationRepository.count({
+      where: { id: conversationId },
+    });
+    if (exists === 0) {
+      throw new BadRequestException(`Conversation not found: ${conversationId}`);
+    }
 
     // 次に挿入するseq番号を取得する
     const lastMessage = await this.messageRepository.findOne({
@@ -146,5 +147,35 @@ export class ConversationService {
       content: message.content,
       thinking,
     });
+  }
+
+  /**
+   * カンバセーションIDごとのメッセージ件数を集計する
+   * @param conversationIds 集計対象のカンバセーションID
+   * @returns カンバセーションIDからメッセージ件数を引くマップ
+   */
+  private async countMessagesByConversation(
+    conversationIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (conversationIds.length === 0) {
+      return counts;
+    }
+
+    const rows = await this.messageRepository
+      .createQueryBuilder('message')
+      .select('message.conversationId', 'conversationId')
+      .addSelect('COUNT(*)', 'count')
+      .where('message.conversationId IN (:...conversationIds)', {
+        conversationIds,
+      })
+      .groupBy('message.conversationId')
+      .getRawMany();
+
+    for (const row of rows) {
+      counts.set(row.conversationId, Number(row.count));
+    }
+
+    return counts;
   }
 }
