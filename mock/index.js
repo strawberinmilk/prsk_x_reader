@@ -12,7 +12,7 @@ const refreshButton = document.getElementById("refreshConversations");
  * 会話一覧を取得して表示する
  */
 async function refreshConversations() {
-  const res = await fetch(`${API_BASE}/conversations`);
+  const res = await apiFetch(`${API_BASE}/conversations`);
   const conversations = await res.json();
 
   conversationList.innerHTML = "";
@@ -34,7 +34,7 @@ async function refreshConversations() {
  * @param conversationId 対象の会話ID
  */
 async function loadConversationLog(conversationId) {
-  const res = await fetch(`${API_BASE}/conversations/${conversationId}`);
+  const res = await apiFetch(`${API_BASE}/conversations/${conversationId}`);
   if (!res.ok) {
     alert("会話ログの取得に失敗しました");
     return;
@@ -75,7 +75,7 @@ async function sendMessage() {
   let thinkingText = "";
 
   // サーバへストリーミングリクエストを送信する
-  const res = await fetch(`${API_BASE}/chat/message`, {
+  const res = await apiFetch(`${API_BASE}/chat/message`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
