@@ -16,10 +16,12 @@ import { backupDatabaseFile, resolveSynchronize } from './db-backup';
  * テスト時は DATA_DIR に ":memory:" を指定すると
  * インメモリDBとして動作する（ファイル競合を回避）
  *
- * synchronize は DB_SYNCHRONIZE 環境変数で切り替えられる（issue #24）。
- *  未設定なら従来どおり有効。エンティティ変更時にキャラ設定や会話履歴が
- *  自動書き換えられる事故を防ぐため、無効化する運用を想定している。
- *  （TypeORMマイグレーションへの移行は別issueで対応）
+ * スキーマ管理はTypeORMマイグレーション（issue #25）。
+ *  起動時に未適用のマイグレーションを実行する（migrationsRun）。
+ *  synchronize は DB_SYNCHRONIZE=true（1/yes/y）を明示した時のみ有効。
+ *  未設定なら無効（既定）。エンティティ変更時にキャラ設定や会話履歴が
+ *  自動書き換えられる事故を防ぐ。
+ *  既存DB（synchronize 時代）からの移行は `yarn db:baseline` を参照。
  */
 const DB_PATH = 'database.db';
 
@@ -68,7 +70,11 @@ function backupDatabaseOnStartup(): void {
           // NOTE: 旧 CoreSqliteService は journalMode: 'WAL' で運用していた。
           //  @nestjs/typeorm の sqlite ドライバは WAL を既定値として有効にするため、
           //  明示的な指定は不要（未対応のオプションとしてエラーになる場合に備えて削除）
-          synchronize: resolveSynchronize(), // エンティティ定義からテーブルを自動生成する（DB_SYNCHRONIZEで制御）
+          // 起動時に未適用のマイグレーションを実行する（issue #25）。
+          // CLI（data-source.ts）と同じ glob を使う。
+          migrations: [__dirname + '/migrations/*{.ts,.js}'],
+          migrationsRun: true,
+          synchronize: resolveSynchronize(), // DB_SYNCHRONIZE=true 明示時のみ自動同期（既定は無効）
         };
       },
     }),

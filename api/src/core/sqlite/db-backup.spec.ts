@@ -8,21 +8,25 @@ describe('resolveSynchronize', () => {
     delete process.env.DB_SYNCHRONIZE;
   });
 
-  it('環境変数が未設定なら現行互換で synchronize を有効にする', () => {
-    expect(resolveSynchronize({})).toBe(true);
+  it('環境変数が未設定なら synchronize を無効にする（マイグレーション管理が既定）', () => {
+    expect(resolveSynchronize({})).toBe(false);
   });
 
-  it('空文字なら現行互換で synchronize を有効にする', () => {
-    expect(resolveSynchronize({ DB_SYNCHRONIZE: '' })).toBe(true);
-    expect(resolveSynchronize({ DB_SYNCHRONIZE: '   ' })).toBe(true);
+  it('空文字なら synchronize を無効にする', () => {
+    expect(resolveSynchronize({ DB_SYNCHRONIZE: '' })).toBe(false);
+    expect(resolveSynchronize({ DB_SYNCHRONIZE: '   ' })).toBe(false);
   });
 
   it.each(['false', 'FALSE', '0', 'off', 'OFF', 'no'])('"%s" を指定すると synchronize を無効にする', (value) => {
     expect(resolveSynchronize({ DB_SYNCHRONIZE: value })).toBe(false);
   });
 
-  it('上記以外の値（true 等）は synchronize を有効にする', () => {
-    expect(resolveSynchronize({ DB_SYNCHRONIZE: 'true' })).toBe(true);
+  it.each(['true', 'TRUE', '1', 'yes', 'y', 'YES'])('"%s" を明示すると synchronize を有効にする', (value) => {
+    expect(resolveSynchronize({ DB_SYNCHRONIZE: value })).toBe(true);
+  });
+
+  it.each(['enabled', 'on', 'trueish', 'abc'])('リテラル以外の値 "%s" は synchronize を無効にする', (value) => {
+    expect(resolveSynchronize({ DB_SYNCHRONIZE: value })).toBe(false);
   });
 
   it('環境変数から解決できる', () => {
