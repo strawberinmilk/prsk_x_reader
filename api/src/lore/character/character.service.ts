@@ -13,16 +13,20 @@ import { join } from 'path';
  */
 @Injectable()
 export class CharacterService {
-  private readonly docsDir = join(__dirname, 'docs');
+  // docsDir は環境変数で差し替え可能（テストでは一時ディレクトリを指す）
+  private readonly docsDir = process.env.CHARACTER_DOCS_DIR ?? join(__dirname, 'docs');
+
+  // seed 処理の完了を待つための Promise（テストでの待機に利用）
+  private seedPromise?: Promise<void>;
 
   constructor(
     @InjectRepository(CharacterEntity)
     private readonly characterRepository: Repository<CharacterEntity>,
   ) {
     // 初回起動時のみ docs/ の Lore ファイルを seed として投入する
-    void this.characterRepository.count().then((count: number) => {
+    this.seedPromise = this.characterRepository.count().then((count: number) => {
       if (count === 0) {
-        this.seedFromDocs();
+        return this.seedFromDocs();
       }
     });
   }

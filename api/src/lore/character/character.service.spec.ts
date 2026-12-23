@@ -1,14 +1,31 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { CharacterService } from './character.service';
 import { CharacterEntity } from './entities/character.entity';
 
 describe('CharacterService', () => {
   let service: CharacterService;
+  let docsDir: string;
 
   beforeEach(async () => {
     // テスト時はインメモリDBを使用する
     process.env.DATA_DIR = ':memory:';
+
+    // 実 lore ファイルに依存しないよう、一時ディレクトリにダミーの .md を用意する
+    docsDir = mkdtempSync(join(tmpdir(), 'character-seed-'));
+    const dummyDocs: Record<string, string> = {
+      'kanade.md': 'dummy kanade lore',
+      'mafuyu.md': 'dummy mafuyu lore',
+      'mizuki.md': 'dummy 暁山瑞希 lore',
+      'ena.md': 'dummy ena lore',
+    };
+    for (const [fileName, content] of Object.entries(dummyDocs)) {
+      writeFileSync(join(docsDir, fileName), content);
+    }
+    process.env.CHARACTER_DOCS_DIR = docsDir;
 
     const module: TestingModule = await Test.createTestingModule({
       imports: [
@@ -26,13 +43,16 @@ describe('CharacterService', () => {
 
     service = module.get<CharacterService>(CharacterService);
 
-    // 非同期の seed 処理を待つ
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // seed 処理の完了を待つ（固定 sleep ではない）
+    await service['seedPromise'];
   });
 
   afterEach(async () => {
     // DB接続をクローズしてテスト間の干渉を防ぐ
     await service['characterRepository'].manager.connection.destroy();
+    // 一時ディレクトリをクリーンアップする
+    rmSync(docsDir, { recursive: true, force: true });
+    delete process.env.CHARACTER_DOCS_DIR;
   });
 
   it('should be defined', () => {
