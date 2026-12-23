@@ -43,8 +43,8 @@ describe('CharacterService', () => {
 
     service = module.get<CharacterService>(CharacterService);
 
-    // seed 処理の完了を待つ（固定 sleep ではない）
-    await service['seedPromise'];
+    // onModuleInit で seed を完了させてから初期化を終える
+    await module.init();
   });
 
   afterEach(async () => {

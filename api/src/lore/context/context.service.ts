@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Context } from './types/context';
@@ -10,17 +10,21 @@ import { ContextEntity } from './entities/context.entity';
  * 初回起動時は既定のコンテキストを seed として投入する
  */
 @Injectable()
-export class ContextService {
+export class ContextService implements OnModuleInit {
   constructor(
     @InjectRepository(ContextEntity)
     private readonly contextRepository: Repository<ContextEntity>,
-  ) {
-    // 初回起動時のみ seed を投入する
-    void this.contextRepository.count().then((count: number) => {
-      if (count === 0) {
-        this.seedDefaultContexts();
-      }
-    });
+  ) {}
+
+  /**
+   * モジュール初期化時に既定のコンテキストを seed する
+   * 初回起動時のみ投入し、完了を await してから初期化を終える
+   */
+  async onModuleInit(): Promise<void> {
+    const count = await this.contextRepository.count();
+    if (count === 0) {
+      await this.seedDefaultContexts();
+    }
   }
 
   /**
