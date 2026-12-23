@@ -7,6 +7,7 @@ import {
   OpenAIChatCompletionChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
+import { LlmTimeoutError, fetchWithTimeout } from './fetch-timeout';
 import {
   StreamCallback,
   StreamEventType,
@@ -146,21 +147,26 @@ export class StrataProvider implements LlmProvider {
     options: { stream: boolean },
   ): Promise<Response> {
     try {
-      const response = await fetch(`${this.baseUrl}/v1/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      // fetchWithTimeout がレスポンスヘッダまでの待ちにタイムアウトを付与する
+      // （ヘッダ受領後のストリーミング中は切らない。詳細は fetch-timeout.ts 参照）
+      const response = await fetchWithTimeout(
+        `${this.baseUrl}/v1/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: this.model,
+            messages,
+            stream: options.stream,
+            // ストリーミング時にusage（トークン数）を最終チャンクで取得する
+            stream_options: options.stream ? { include_usage: true } : undefined,
+            temperature: 0.6,
+            top_p: 0.95,
+          }),
         },
-        body: JSON.stringify({
-          model: this.model,
-          messages,
-          stream: options.stream,
-          // ストリーミング時にusage（トークン数）を最終チャンクで取得する
-          stream_options: options.stream ? { include_usage: true } : undefined,
-          temperature: 0.6,
-          top_p: 0.95,
-        }),
-      });
+      );
 
       if (!response.ok) {
         throw new BadRequestException(
@@ -171,6 +177,10 @@ export class StrataProvider implements LlmProvider {
       return response;
     } catch (error) {
       console.error('Error occurred while chatting with Strata:', error);
+      if (error instanceof LlmTimeoutError) {
+        // タイムアウトは原因が分かりやすいメッセージをそのまま投げる
+        throw new BadRequestException(error.message);
+      }
       throw new BadRequestException('Failed to get response from LLM');
     }
   }
@@ -214,9 +224,15 @@ export class StrataProvider implements LlmProvider {
       }
       return response.body.getReader();
     } catch (error) {
-      callback({ type: StreamEventType.Error, error: 'Strata stream failed' });
+      // sendRequest 内でタイムアウトは BadRequestException（原因が分かる
+      // メッセージつき）に変換されるので、そちらのメッセージをそのまま流す
+      const message =
+        error instanceof BadRequestException
+          ? error.message
+          : 'Strata stream failed';
+      callback({ type: StreamEventType.Error, error: message });
       console.error('Error occurred while streaming with Strata:', error);
-      throw new BadRequestException('Failed to get response from LLM');
+      throw new BadRequestException(message);
     }
   }
 
