@@ -8,7 +8,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { CharacterService } from './character.service';
-import { Character } from './types/character';
+import { CharacterCreateDto, CharacterUpdateDto } from './types/character.dto';
 
 @Controller('characters')
 export class CharacterController {
@@ -35,22 +35,22 @@ export class CharacterController {
 
   /**
    * キャラクターを新規作成する
-   * @param character 作成するキャラクター
+   * @param character 作成するキャラクター（DTOで入力検証）
    * @returns 作成されたキャラクター
    */
   @Post()
-  create(@Body() character: Character) {
+  create(@Body() character: CharacterCreateDto) {
     return this.characterService.create(character);
   }
 
   /**
    * キャラクターを更新する
    * @param id 更新対象のキャラクターID
-   * @param character 更新する内容（id は無視される）
+   * @param character 更新する内容（DTOで入力検証。id はパスパラメータで指定）
    * @returns 更新されたキャラクター
    */
   @Put(':id')
-  update(@Param('id') id: string, @Body() character: Omit<Character, 'id'>) {
+  update(@Param('id') id: string, @Body() character: CharacterUpdateDto) {
     return this.characterService.update(id, character);
   }
 

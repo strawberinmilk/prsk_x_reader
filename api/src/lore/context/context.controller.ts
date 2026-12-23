@@ -9,7 +9,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { ContextService } from './context.service';
-import { Context } from './types/context';
+import { ContextCreateDto, ContextUpdateDto } from './types/context.dto';
 
 @Controller('contexts')
 export class ContextController {
@@ -40,22 +40,22 @@ export class ContextController {
 
   /**
    * コンテキストを新規作成する
-   * @param context 作成するコンテキスト
+   * @param context 作成するコンテキスト（DTOで入力検証）
    * @returns 作成されたコンテキスト
    */
   @Post()
-  create(@Body() context: Context) {
+  create(@Body() context: ContextCreateDto) {
     return this.contextService.create(context);
   }
 
   /**
    * コンテキストを更新する
    * @param id 更新対象のコンテキストID
-   * @param context 更新する内容（id は無視される）
+   * @param context 更新する内容（DTOで入力検証。id はパスパラメータで指定）
    * @returns 更新されたコンテキスト
    */
   @Put(':id')
-  update(@Param('id') id: string, @Body() context: Omit<Context, 'id'>) {
+  update(@Param('id') id: string, @Body() context: ContextUpdateDto) {
     return this.contextService.update(id, context);
   }
 
