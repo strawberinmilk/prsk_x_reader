@@ -7,6 +7,7 @@ import {
   OllamaChatStreamChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
+import { LlmTimeoutError, fetchWithTimeout } from './fetch-timeout';
 import {
   StreamCallback,
   StreamEventType,
@@ -30,7 +31,9 @@ export class OllamaProvider implements LlmProvider {
    */
   async chat(messages: ChatMessage[]): Promise<ChatResponse> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/chat`, {
+      // fetchWithTimeout がレスポンスヘッダまでの待ちにタイムアウトを付与する
+      // （ヘッダ受領後のストリーミング中は切らない。詳細は fetch-timeout.ts 参照）
+      const response = await fetchWithTimeout(`${this.baseUrl}/api/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -60,6 +63,10 @@ export class OllamaProvider implements LlmProvider {
       };
     } catch (error) {
       console.error('Error occurred while chatting with Ollama:', error);
+      if (error instanceof LlmTimeoutError) {
+        // タイムアウトは原因が分かりやすいメッセージをそのまま投げる
+        throw new BadRequestException(error.message);
+      }
       throw new BadRequestException('Failed to get response from LLM');
     }
   }
@@ -79,7 +86,9 @@ export class OllamaProvider implements LlmProvider {
 
     let response: Response;
     try {
-      response = await fetch(`${this.baseUrl}/api/chat`, {
+      // レスポンスヘッダまでの待ちにタイムアウトを付与する
+      // （ヘッダ受領後のストリーミング中は切らない。fetch-timeout.ts 参照）
+      response = await fetchWithTimeout(`${this.baseUrl}/api/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -98,9 +107,13 @@ export class OllamaProvider implements LlmProvider {
         );
       }
     } catch (error) {
-      callback({ type: StreamEventType.Error, error: 'Ollama stream failed' });
+      const message =
+        error instanceof LlmTimeoutError
+          ? error.message
+          : 'Ollama stream failed';
+      callback({ type: StreamEventType.Error, error: message });
       console.error('Error occurred while streaming with Ollama:', error);
-      throw new BadRequestException('Failed to get response from LLM');
+      throw new BadRequestException(message);
     }
 
     const reader = response.body.getReader();
