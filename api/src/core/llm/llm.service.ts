@@ -63,12 +63,14 @@ export class LlmService {
    * プロバイダから届いた断片（thinking / content / 統計）をそのまま callback に流す
    * @param messages 送信するチャットメッセージの配列
    * @param callback 断片を受け取るコールバック
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に fetch まで伝播させる）
    * @returns 共通形式の生成結果（本文・thinking・モデル名）
    */
   async chatStream(
     messages: ChatMessage[],
     callback: StreamCallback,
+    signal?: AbortSignal,
   ): Promise<{ content: string; thinking?: string; model: string }> {
-    return this.provider.chatStream(messages, callback);
+    return this.provider.chatStream(messages, callback, signal);
   }
 }

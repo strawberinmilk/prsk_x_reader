@@ -21,10 +21,12 @@ export interface LlmProvider {
    * LLMから届いた断片（thinking / content / 統計）を callback に流す
    * @param messages 送信するチャットメッセージの配列
    * @param callback 断片を受け取るコールバック
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に LLM 生成を止めるため）
    */
   chatStream(
     messages: ChatMessage[],
     callback: StreamCallback,
+    signal?: AbortSignal,
   ): Promise<{
     /** 生成された応答本文 */
     content: string;

@@ -7,7 +7,11 @@ import {
   OllamaChatStreamChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
-import { LlmTimeoutError, fetchWithTimeout } from './fetch-timeout';
+import {
+  LlmTimeoutError,
+  fetchWithTimeout,
+  isAbortError,
+} from './fetch-timeout';
 import {
   StreamCallback,
   StreamEventType,
@@ -76,13 +80,18 @@ export class OllamaProvider implements LlmProvider {
    * NDJSONで届く各チャンクから thinking / content を callback に流す
    * @param messages 送信するチャットメッセージの配列
    * @param callback 断片を受け取るコールバック
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に fetch を abort させる）
    * @returns 生成された応答（本文・thinking・モデル名）
    */
   async chatStream(
     messages: ChatMessage[],
     callback: StreamCallback,
+    signal?: AbortSignal,
   ): Promise<{ content: string; thinking?: string; model: string }> {
     const startedAt = Date.now();
+
+    // 既に切断済みならリクエスト自体を送らない
+    signal?.throwIfAborted();
 
     let response: Response;
     try {
@@ -99,6 +108,8 @@ export class OllamaProvider implements LlmProvider {
           stream: true,
           think: this.thinkEnabled(),
         }),
+        // クライアント切断などの外部 abort を fetch まで伝播させる
+        signal,
       });
 
       if (!response.ok || !response.body) {
@@ -107,6 +118,11 @@ export class OllamaProvider implements LlmProvider {
         );
       }
     } catch (error) {
+      if (isAbortError(error)) {
+        // クライアント切断による中断は Error イベントも流さずにそのまま伝播する
+        console.error('Ollama stream aborted:', error);
+        throw error;
+      }
       const message =
         error instanceof LlmTimeoutError
           ? error.message

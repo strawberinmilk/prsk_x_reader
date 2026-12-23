@@ -29,12 +29,14 @@ export class ChatService {
    * LLMから届いた断片を onEvent 経由で呼び出し元（SSE等）へ中継する
    * @param request チャットリクエスト
    * @param onEvent ストリーミングイベントを受け取るコールバック
-   * @returns 会話IDと生成された応答
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に LLM 生成を中止する）
+   * @returns 会話IDと生成された応答（中断された場合は response が null）
    */
   async chatStream(
     request: ChatRequestDto,
     onEvent: StreamCallback,
-  ): Promise<{ conversationId: string; response: ChatResponse }> {
+    signal?: AbortSignal,
+  ): Promise<{ conversationId: string; response: ChatResponse | null }> {
     // 会話IDとキャラクターIDのバリデーション
     if (!request.characterId && !request.conversationId) {
       throw new BadRequestException(
@@ -90,7 +92,17 @@ export class ChatService {
     ];
 
     // LLMにストリーミング送信する（断片は onEvent 経由で中継）
-    const result = await this.llmService.chatStream(messages, onEvent);
+    // クライアント切断で abort されると例外になるため、
+    // 以降の応答保存は実行されず未完成の応答は DB に残らない
+    const result = await this.llmService.chatStream(messages, onEvent, signal);
+
+    // abort された後に完了した場合でも、未完成の応答は保存しない
+    if (signal?.aborted) {
+      return {
+        conversationId: conversation.id,
+        response: null,
+      };
+    }
 
     // thinking を含む完全なメッセージをカンバセーションに追加する
     const completeMessage: CompleteMessage = {
