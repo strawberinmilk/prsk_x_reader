@@ -22,7 +22,11 @@ describe('ChatService', () => {
     { role: ChatRole.System, content: 'システムプロンプト' },
   ];
 
-  beforeEach(async () => {
+  /**
+   * モックを初期化した上で ChatService を生成するヘルパー
+   * HISTORY_LIMIT は service 生成前に設定済みであること（環境変数を参照するため）
+   */
+  async function buildService(): Promise<void> {
     llmChatStream = jest.fn().mockResolvedValue({
       content: 'llm応答',
       model: 'test-model',
@@ -60,6 +64,10 @@ describe('ChatService', () => {
     }).compile();
 
     service = module.get<ChatService>(ChatService);
+  }
+
+  beforeEach(async () => {
+    await buildService();
   });
 
   it('should be defined', () => {
@@ -108,6 +116,107 @@ describe('ChatService', () => {
         ...systemMessages,
         ...history,
       ]);
+    });
+
+    describe('会話履歴の上限（HISTORY_LIMIT）', () => {
+      /**
+       * 指定期数の履歴を持つ会話をモックし、service を再生成する（環境変数を反映させるため）
+       */
+      async function prepareConversationWithHistory(
+        count: number,
+        limit: number | undefined,
+      ): Promise<Conversation> {
+        const history: ChatMessage[] = Array.from({ length: count }, (_, i) => ({
+          role: i % 2 === 0 ? ChatRole.User : ChatRole.Assistant,
+          content: `履歴-${i}`,
+        }));
+        const conversation: Conversation = {
+          id: 'conv-1',
+          characterId: 'char-1',
+          messages: history,
+        };
+
+        if (limit === undefined) {
+          delete process.env.HISTORY_LIMIT;
+        } else {
+          process.env.HISTORY_LIMIT = String(limit);
+        }
+        // service 再生成でモックが初期化されるため、その後に履歴を設定する
+        await buildService();
+        conversationFindById.mockResolvedValue(conversation);
+
+        return conversation;
+      }
+
+      afterEach(() => {
+        delete process.env.HISTORY_LIMIT;
+      });
+
+      it('履歴が上限を超える場合、直近N件 plus systemMessageと今回のuserMessageのみLLMへ送られる', async () => {
+        const limit = 3;
+        const conversation = await prepareConversationWithHistory(5, limit);
+
+        const request = new ChatRequestDto();
+        request.message = '今回の質問';
+        request.conversationId = 'conv-1';
+
+        await service.chatStream(request, () => {});
+
+        const sentMessages = getSentMessages();
+
+        // 送信内容: systemMessage + 直近3件 + 今回のuserMessage
+        expect(sentMessages).toEqual([
+          ...systemMessages,
+          ...conversation.messages.slice(-limit),
+          { role: ChatRole.User, content: '今回の質問' },
+        ]);
+
+        // DB上の履歴自体は削除されていない（読み込まれた会話履歴は変化しない）
+        expect(conversation.messages).toHaveLength(5);
+        // 会話履歴への書き込みはユーザーメッセージとLLM応答のみ
+        expect(addMessage).toHaveBeenCalledTimes(2);
+        expect(addMessage).toHaveBeenNthCalledWith(1, 'conv-1', {
+          role: ChatRole.User,
+          content: '今回の質問',
+        });
+      });
+
+      it('履歴が上限以内の場合、systemMessageと合わせて全履歴がLLMへ送られる', async () => {
+        const limit = 10;
+        const conversation = await prepareConversationWithHistory(2, limit);
+
+        const request = new ChatRequestDto();
+        request.message = '今回の質問';
+        request.conversationId = 'conv-1';
+
+        await service.chatStream(request, () => {});
+
+        const sentMessages = getSentMessages();
+
+        expect(sentMessages).toEqual([
+          ...systemMessages,
+          ...conversation.messages,
+          { role: ChatRole.User, content: '今回の質問' },
+        ]);
+      });
+
+      it('HISTORY_LIMIT未設定時は既定値（直近20件）で切り捨てられる', async () => {
+        const conversation = await prepareConversationWithHistory(25, undefined);
+
+        const request = new ChatRequestDto();
+        request.message = '今回の質問';
+        request.conversationId = 'conv-1';
+
+        await service.chatStream(request, () => {});
+
+        const sentMessages = getSentMessages();
+
+        expect(sentMessages).toEqual([
+          ...systemMessages,
+          ...conversation.messages.slice(-20),
+          { role: ChatRole.User, content: '今回の質問' },
+        ]);
+      });
     });
 
     it('新規会話（履歴ゼロ）でもLLMへ今回のuserMessageが含まれる', async () => {

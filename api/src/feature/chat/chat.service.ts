@@ -14,6 +14,9 @@ import { Conversation } from 'src/core/conversation/types/conversation';
 
 @Injectable()
 export class ChatService {
+  /** LLMへ送る会話履歴の上限（直近N件）。環境変数 HISTORY_LIMIT で変更可能 */
+  private readonly historyLimit = Number(process.env.HISTORY_LIMIT ?? 20);
+
   constructor(
     private readonly llmService: LlmService,
     private readonly characterService: CharacterService,
@@ -75,9 +78,14 @@ export class ChatService {
     // システムメッセージと会話履歴をまとめてLLMに送信する
     // findById で復元した履歴には今回の userMessage が含まれないため、
     // 送信時は会話履歴の末尾に今回のメッセージを追加して整合させる
+    // 会話履歴は直近 historyLimit 件のみに切り捨てる（DB上の履歴は削除しない）
+    const history =
+      this.historyLimit > 0
+        ? conversation.messages.slice(-this.historyLimit)
+        : conversation.messages;
     const messages: ChatMessage[] = [
       ...systemMessage,
-      ...conversation.messages,
+      ...history,
       userMessage,
     ];
 
