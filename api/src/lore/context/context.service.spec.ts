@@ -23,8 +23,8 @@ describe('ContextService', () => {
 
     service = module.get<ContextService>(ContextService);
 
-    // 非同期の seed 処理を待つ
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // onModuleInit で seed を完了させてから初期化を終える
+    await module.init();
   });
 
   afterEach(async () => {

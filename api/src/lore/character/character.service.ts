@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Character } from './types/character';
@@ -12,23 +12,24 @@ import { join } from 'path';
  * 初回起動時は docs/ の Lore ファイルを seed として投入する
  */
 @Injectable()
-export class CharacterService {
+export class CharacterService implements OnModuleInit {
   // docsDir は環境変数で差し替え可能（テストでは一時ディレクトリを指す）
   private readonly docsDir = process.env.CHARACTER_DOCS_DIR ?? join(__dirname, 'docs');
-
-  // seed 処理の完了を待つための Promise（テストでの待機に利用）
-  private seedPromise?: Promise<void>;
 
   constructor(
     @InjectRepository(CharacterEntity)
     private readonly characterRepository: Repository<CharacterEntity>,
-  ) {
-    // 初回起動時のみ docs/ の Lore ファイルを seed として投入する
-    this.seedPromise = this.characterRepository.count().then((count: number) => {
-      if (count === 0) {
-        return this.seedFromDocs();
-      }
-    });
+  ) {}
+
+  /**
+   * モジュール初期化時に docs/ の Lore ファイルを seed する
+   * 初回起動時のみ投入し、完了を await してから初期化を終える
+   */
+  async onModuleInit(): Promise<void> {
+    const count = await this.characterRepository.count();
+    if (count === 0) {
+      await this.seedFromDocs();
+    }
   }
 
   /**
