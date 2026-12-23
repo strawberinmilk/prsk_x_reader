@@ -27,7 +27,7 @@ function renderList(element, items, onLoad) {
  * キャラクター一覧を取得して表示する
  */
 async function refreshCharacters() {
-  const res = await fetch(`${API_BASE}/characters`);
+  const res = await apiFetch(`${API_BASE}/characters`);
   const characters = await res.json();
   renderList(characterList, characters, loadCharacter);
 }
@@ -36,7 +36,7 @@ async function refreshCharacters() {
  * コンテキスト一覧を取得して表示する
  */
 async function refreshContexts() {
-  const res = await fetch(`${API_BASE}/contexts`);
+  const res = await apiFetch(`${API_BASE}/contexts`);
   const contexts = await res.json();
   renderList(contextList, contexts, loadContext);
 }
@@ -56,7 +56,7 @@ async function createCharacter() {
       .filter(Boolean),
   };
 
-  const res = await fetch(`${API_BASE}/characters`, {
+  const res = await apiFetch(`${API_BASE}/characters`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -79,7 +79,7 @@ async function createContext() {
     content: document.getElementById("ctxContent").value,
   };
 
-  const res = await fetch(`${API_BASE}/contexts`, {
+  const res = await apiFetch(`${API_BASE}/contexts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -99,7 +99,7 @@ async function createContext() {
  * @param id 対象キャラクターID
  */
 async function loadCharacter(id) {
-  const res = await fetch(`${API_BASE}/characters/${id}`);
+  const res = await apiFetch(`${API_BASE}/characters/${id}`);
   if (!res.ok) {
     alert("キャラクターの取得に失敗しました");
     return;
@@ -128,7 +128,7 @@ async function updateCharacter() {
       .filter(Boolean),
   };
 
-  const res = await fetch(`${API_BASE}/characters/${id}`, {
+  const res = await apiFetch(`${API_BASE}/characters/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -148,7 +148,7 @@ async function updateCharacter() {
  * @param id 対象コンテキストID
  */
 async function loadContext(id) {
-  const res = await fetch(`${API_BASE}/contexts/${id}`);
+  const res = await apiFetch(`${API_BASE}/contexts/${id}`);
   if (!res.ok) {
     alert("コンテキストの取得に失敗しました");
     return;
@@ -171,7 +171,7 @@ async function updateContext() {
     content: document.getElementById("ctxEditContent").value,
   };
 
-  const res = await fetch(`${API_BASE}/contexts/${id}`, {
+  const res = await apiFetch(`${API_BASE}/contexts/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

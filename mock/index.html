@@ -97,6 +97,11 @@
         id="conversationId"
         placeholder="会話ID（空なら新規作成）"
       />
+      <input
+        type="text"
+        id="apiKey"
+        placeholder="APIキー（認証が有効な場合のみ必要）"
+      />
     </section>
 
     <div id="chatLog"></div>
@@ -107,6 +112,7 @@
       <button type="submit" id="sendButton">送信</button>
     </section>
 
+    <script src="api.js"></script>
     <script src="index.js"></script>
   </body>
 </html>

@@ -13,7 +13,8 @@ async function bootstrap() {
   // 未設定時は '*' のまま（現行互換・issue #26）
   app.enableCors({
     origin: resolveCorsOrigins(),
-    allowedHeaders: 'Origin, X-Requested-With, Content-Type, Accept',
+    // x-api-key は APIキー認証（issue #27）で使うため、プリフライト対応含めて許可する
+    allowedHeaders: 'Origin, X-Requested-With, Content-Type, Accept, X-API-Key',
   });
 
   await app.listen(3000);

@@ -9,6 +9,11 @@
     <h1>lore管理</h1>
 
     <section>
+      <h2>設定</h2>
+      <input type="text" id="apiKey" placeholder="APIキー（認証が有効な場合のみ必要）" />
+    </section>
+
+    <section>
       <h2>キャラクター</h2>
       <button id="refreshCharacters">更新</button>
       <div id="characterList"></div>
@@ -46,6 +51,7 @@
       <button id="createContext">作成</button>
     </section>
 
+    <script src="api.js"></script>
     <script src="lore.js"></script>
   </body>
 </html>
