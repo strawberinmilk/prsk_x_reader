@@ -24,7 +24,7 @@ const BACKUP_FILE_SUFFIX = '.db';
 const DEFAULT_BACKUP_KEEP = 5;
 const DB_SYNCHRONIZE_ENV = 'DB_SYNCHRONIZE';
 const DB_BACKUP_KEEP_ENV = 'DB_BACKUP_KEEP';
-const FALSE_LITERALS = ['false', '0', 'off', 'no'];
+const TRUE_LITERALS = ['true', '1', 'yes', 'y'];
 
 export type BackupStatus = 'created' | 'skipped';
 
@@ -41,16 +41,16 @@ export interface BackupResult {
 
 /**
  * DB_SYNCHRONIZE で synchronize の有効／無効を決める
- *  - 未設定・空文字は現行互換（synchronize 有効）
- *  - false / 0 / off / no（大小区別なし）で無効
- *  - 上記以外（true 等）は有効
+ *  - 未設定・空文字は無効（issue #25: マイグレーション管理のため既定は無効）
+ *  - true / 1 / yes / y（大小区別なし）を明示した時だけ有効
+ *  - false / 0 / off / no は無効
  */
 export function resolveSynchronize(env: Record<string, string | undefined> = process.env): boolean {
   const raw = env[DB_SYNCHRONIZE_ENV];
   if (raw === undefined || raw.trim() === '') {
-    return true;
+    return false;
   }
-  return !FALSE_LITERALS.includes(raw.trim().toLowerCase());
+  return TRUE_LITERALS.includes(raw.trim().toLowerCase());
 }
 
 /** DB_BACKUP_KEEP で残す世代数を決める（不正な値は既定値にフォールバック） */
