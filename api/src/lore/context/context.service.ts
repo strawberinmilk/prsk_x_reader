@@ -53,8 +53,10 @@ export class ContextService implements OnModuleInit {
 
   /**
    * IDsに基づいてコンテキストのリストを取得する
+   * In() 検索はDB側の並び順が保証されないため、指定順（idsの順）に並べ替えて返す
+   * 存在しないIDが混在していても該当分はスキップし、例外にはしない
    * @param ids コンテキストIDのリスト
-   * @returns コンテキストのリスト
+   * @returns コンテキストのリスト（idsの指定順）
    */
   async findByIds(ids: string[]): Promise<Context[]> {
     if (ids.length === 0) {
@@ -65,7 +67,21 @@ export class ContextService implements OnModuleInit {
       where: { id: In(ids) },
     });
 
-    return entities.map((entity) => this.toDomain(entity));
+    const contextsById = new Map<string, Context>();
+    for (const entity of entities) {
+      contextsById.set(entity.id, this.toDomain(entity));
+    }
+
+    // idsの指定順に整形する（重複IDは最初の出現のみ採用、未存在IDはスキップ）
+    const ordered: Context[] = [];
+    for (const id of ids) {
+      const context = contextsById.get(id);
+      if (context !== undefined) {
+        ordered.push(context);
+      }
+    }
+
+    return ordered;
   }
 
   /**

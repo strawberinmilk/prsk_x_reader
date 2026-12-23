@@ -59,6 +59,34 @@ describe('ContextService', () => {
       expect(contexts.length).toBe(1);
       expect(contexts[0].id).toBe('project-sekai');
     });
+
+    it('should return contexts in the order of the given ids', async () => {
+      const contexts = await service.findByIds([
+        'miyamasuzaka-high-school',
+        'project-sekai',
+        'niigo',
+        'kamiyama-high-school',
+      ]);
+
+      expect(contexts.map((c) => c.id)).toEqual([
+        'miyamasuzaka-high-school',
+        'project-sekai',
+        'niigo',
+        'kamiyama-high-school',
+      ]);
+    });
+
+    it('should keep order even when nonexistent ids are mixed in', async () => {
+      const contexts = await service.findByIds([
+        'nonexistent-1',
+        'niigo',
+        'nonexistent-2',
+        'project-sekai',
+      ]);
+
+      // 存在しないIDはスキップされ、残りは指定順のまま
+      expect(contexts.map((c) => c.id)).toEqual(['niigo', 'project-sekai']);
+    });
   });
 
   describe('CRUD', () => {
