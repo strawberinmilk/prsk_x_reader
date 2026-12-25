@@ -34,11 +34,28 @@ ${contextPrompt.map((context) => `<context>\n${context}\n</context>`).join('\n\n
     ];
   }
 
-  async buildScenePrompt(characters: Character[]): Promise<string> {
+  async buildScenePrompt(
+    characters: Character[],
+    extraContextIds: string[] = [],
+  ): Promise<string> {
     // 各キャラクターのコンテキストを非同期で取得する
     const contextPromptsPerCharacter = await Promise.all(
       characters.map((character) => this.buildContextPrompt(character)),
     );
+
+    // 追加コンテキストIDからプロンプトを作成する（キャラクターに紐づくものと重複するものは除外）
+    const linkedContextIds = new Set(
+      characters.flatMap((character) => character.contextIds),
+    );
+    const additionalIds = extraContextIds.filter(
+      (id) => !linkedContextIds.has(id),
+    );
+    const additionalContexts = await this.contextService.findByIds(
+      additionalIds,
+    );
+    const additionalContextPrompts = additionalContexts.map((context) => {
+      return `# 世界観・追加コンテキスト  **${context.name}**  ---  ${context.content}`;
+    });
 
     const characterPrompts = characters
       .map(
@@ -46,6 +63,8 @@ ${contextPrompt.map((context) => `<context>\n${context}\n</context>`).join('\n\n
 ## ${character.name}
 
 ${contextPromptsPerCharacter[index].join('\n\n')}
+
+${index === 0 ? additionalContextPrompts.join('\n\n') : ''}
 
 ### キャラクター設定
 

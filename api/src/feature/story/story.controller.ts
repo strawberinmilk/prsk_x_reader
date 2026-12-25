@@ -13,6 +13,10 @@ export class StoryController {
    */
   @Post('generate')
   async generate(@Body() body: GenerateStoryRequestDto) {
-    return this.storyService.generate(body.characterIds, body.prompt);
+    return this.storyService.generate(
+      body.characterIds,
+      body.prompt,
+      body.contextIds ?? [],
+    );
   }
 }

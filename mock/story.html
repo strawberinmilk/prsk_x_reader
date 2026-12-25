@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>prsk_x_reader - ストーリー生成モック</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: #f4f4f4;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      section {
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 12px;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 0 0 8px;
+      }
+      /* 複数選択プルダウン */
+      .select-wrap {
+        position: relative;
+        display: inline-block;
+        min-width: 260px;
+      }
+      .select-toggle {
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 6px 10px;
+        background: #fff;
+        cursor: pointer;
+        width: 100%;
+        text-align: left;
+      }
+      .select-panel {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        max-height: 240px;
+        overflow-y: auto;
+        z-index: 10;
+      }
+      .select-panel.open {
+        display: block;
+      }
+      .select-panel label {
+        display: block;
+        padding: 6px 10px;
+        border-bottom: 1px solid #eee;
+        cursor: pointer;
+      }
+      .select-panel label:hover {
+        background: #f0f8ff;
+      }
+      /* 自動適用コンテキスト（削除不可） */
+      .auto-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 8px;
+      }
+      .chip {
+        background: #e8f0fe;
+        border: 1px solid #a0c4ff;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 0.8rem;
+      }
+      .chip.locked {
+        background: #fef3e2;
+        border-color: #f0b27a;
+      }
+      /* 追加コンテキスト（削除可能） */
+      .extra-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 8px;
+      }
+      .chip-extra {
+        background: #e6ffe6;
+        border: 1px solid #90c090;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 0.8rem;
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+      }
+      .chip-extra button {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        font-size: 0.8rem;
+        padding: 0;
+        color: #c00;
+      }
+      textarea {
+        width: 100%;
+        min-height: 80px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+      }
+      button {
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      #generateButton {
+        background: #0066cc;
+        color: #fff;
+        padding: 6px 14px;
+      }
+      #generateButton:disabled {
+        background: #999;
+      }
+      /* 生成結果 */
+      #storyLog {
+        background: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        padding: 12px;
+        min-height: 120px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .narration {
+        background: #f6f6f6;
+        border-left: 4px solid #999;
+        padding: 8px;
+        white-space: pre-wrap;
+      }
+      .dialogue {
+        background: #e8f4ff;
+        border-left: 4px solid #0066cc;
+        padding: 8px;
+        white-space: pre-wrap;
+      }
+      .dialogue .speaker {
+        font-weight: bold;
+        color: #005a99;
+      }
+      .error {
+        background: #fee;
+        border-left: 4px solid #c00;
+        padding: 8px;
+        white-space: pre-wrap;
+        color: #c00;
+      }
+      .meta {
+        font-size: 0.8rem;
+        color: #666;
+        border-top: 1px dashed #ccc;
+        padding-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section>
+        <h2>キャラクター選択（複数可）</h2>
+        <div class="select-wrap" id="characterSelectWrap">
+          <button type="button" class="select-toggle" id="characterToggle">キャラクターを選択…</button>
+          <div class="select-panel" id="characterPanel">
+            <!-- GET /characters の結果をここに入れる -->
+          </div>
+        </div>
+        <div class="auto-chips" id="autoContextChips">
+          <!-- キャラクターに紐づくコンテキスト（自動適応・削除不可） -->
+        </div>
+        <p style="font-size: 0.8rem; color: #666; margin: 4px 0 0;">
+          キャラクターに紐づくコンテキストは自動で適応され、削除できません。
+        </p>
+      </section>
+
+      <section>
+        <h2>追加コンテキスト（複数可）</h2>
+        <div class="select-wrap" id="contextSelectWrap">
+          <button type="button" class="select-toggle" id="contextToggle">コンテキストを選択…</button>
+          <div class="select-panel" id="contextPanel">
+            <!-- GET /contexts の結果をここに入れる -->
+          </div>
+        </div>
+        <div class="extra-chips" id="extraContextChips">
+          <!-- 選択済みコンテキスト（× で削除可能） -->
+        </div>
+      </section>
+
+      <section>
+        <h2>プロンプト</h2>
+        <textarea id="storyPrompt" placeholder="生成したいストーリーの内容を入力してください。"></textarea>
+        <button type="button" id="generateButton" disabled>生成</button>
+      </section>
+
+      <section id="storyLog">
+        <h2>生成結果</h2>
+      </section>
+
+      <section>
+        <h2>APIキー</h2>
+        <input type="password" id="apiKey" placeholder="APIキー（未設定）" />
+      </section>
+    </main>
+    <script src="api.js"></script>
+    <script src="story.js"></script>
+  </body>
+</html>
