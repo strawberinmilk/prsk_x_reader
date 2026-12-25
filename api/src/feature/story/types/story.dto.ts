@@ -1,4 +1,4 @@
-import { IsArray, IsNotEmpty, IsString } from 'class-validator';
+import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 /**
  * 物語生成リクエストの DTO
@@ -14,4 +14,10 @@ export class GenerateStoryRequestDto {
   @IsNotEmpty({ message: 'prompt は必須です。' })
   @IsString()
   prompt!: string;
+
+  /** 追加コンテキストIDのリスト（任意・配列でなければ不可・要素は文字列） */
+  @IsOptional()
+  @IsArray({ message: 'contextIds は配列である必要があります。' })
+  @IsString({ each: true, message: 'contextIds の要素は文字列である必要があります。' })
+  contextIds?: string[];
 }

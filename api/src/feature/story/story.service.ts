@@ -13,12 +13,19 @@ export class StoryService {
     private readonly llmService: LlmService,
   ) {}
 
-  async generate(characterIds: string[], userPrompt: string): Promise<Scene> {
+  async generate(
+    characterIds: string[],
+    userPrompt: string,
+    extraContextIds: string[] = [],
+  ): Promise<Scene> {
     const characters = await Promise.all(
       characterIds.map((id) => this.characterService.findById(id)),
     );
 
-    const systemPrompt = await this.promptService.buildScenePrompt(characters);
+    const systemPrompt = await this.promptService.buildScenePrompt(
+      characters,
+      extraContextIds,
+    );
 
     const response = await this.llmService.chat([
       {

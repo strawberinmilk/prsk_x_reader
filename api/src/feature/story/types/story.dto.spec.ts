@@ -19,6 +19,22 @@ describe('GenerateStoryRequestDto', () => {
       const result = await pipe.transform(payload, metadata);
       expect(result).toBeInstanceOf(GenerateStoryRequestDto);
     });
+
+    it('contextIds が指定されるとそのまま通す', async () => {
+      const payload = {
+        characterIds: ['c1'],
+        prompt: '物語を書いて',
+        contextIds: ['ctx1', 'ctx2'],
+      };
+      const result = await pipe.transform(payload, metadata);
+      expect(result.contextIds).toEqual(['ctx1', 'ctx2']);
+    });
+
+    it('contextIds が未指定でも通る', async () => {
+      const payload = { characterIds: ['c1'], prompt: '物語を書いて' };
+      const result = await pipe.transform(payload, metadata);
+      expect(result.contextIds).toBeUndefined();
+    });
   });
 
   describe('必須フィールド', () => {
@@ -46,6 +62,24 @@ describe('GenerateStoryRequestDto', () => {
 
     it('prompt が数値だと 400 になる', async () => {
       const payload = { characterIds: ['c1'], prompt: 42 };
+      await expect(pipe.transform(payload, metadata)).rejects.toThrow(BadRequestException);
+    });
+
+    it('contextIds が配列でないと 400 になる', async () => {
+      const payload = {
+        characterIds: ['c1'],
+        prompt: '物語を書いて',
+        contextIds: 'ctx1',
+      };
+      await expect(pipe.transform(payload, metadata)).rejects.toThrow(BadRequestException);
+    });
+
+    it('contextIds の要素が文字列でないと 400 になる', async () => {
+      const payload = {
+        characterIds: ['c1'],
+        prompt: '物語を書いて',
+        contextIds: [1],
+      };
       await expect(pipe.transform(payload, metadata)).rejects.toThrow(BadRequestException);
     });
   });
