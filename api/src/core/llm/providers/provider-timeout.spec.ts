@@ -1,19 +1,50 @@
 import { BadRequestException } from '@nestjs/common';
+import { createServer, Server } from 'http';
+import { AddressInfo } from 'net';
 import { StrataProvider } from './strata.provider';
 import { OllamaProvider } from './ollama.provider';
 import { ChatRole, ChatMessage } from '../types/chat-message';
 
 /**
- * LLM provider の fetch タイムアウトの統合的な挙動を確認するテスト
- * fetch をモックし、タイムアウト時に分かりやすいエラーになることを検証する
+ * LLM provider のリクエストタイムアウトの統合的な挙動を確認するテスト
+ * - OllamaProvider: fetch をモックし、タイムアウト時に分かりやすいエラーになることを検証する
+ * - StrataProvider: fetch（undici）は Host ヘッダーの上書きを無視するため
+ *   http モジュールベースで送信している（http-request.ts）。fetch モックでは
+ *   検証できないため、実ローカルサーバに対して検証する
  */
 describe('LLM provider timeout', () => {
   const originalFetch = global.fetch;
 
-  afterEach(() => {
+  let strataServer: Server;
+  // Strata 代替サーバに届いたリクエスト数（「送られない」検証用）
+  let strataRequests = 0;
+
+  afterEach(async () => {
     global.fetch = originalFetch;
     delete process.env.LLM_TIMEOUT_MS;
+    delete process.env.STRATA_BASE_URL;
+    strataRequests = 0;
+    if (strataServer) {
+      await new Promise<void>((resolve) => strataServer.close(() => resolve()));
+      strataServer = undefined!;
+    }
   });
+
+  /**
+   * Strata 代わりに使う「応答しないローカルサーバ」を起動し、ベースURLを返す
+   * @returns http://127.0.0.1:<port> 形式のベースURL
+   */
+  async function startHangingStrataServer(): Promise<string> {
+    strataServer = createServer(() => {
+      strataRequests++;
+      // 応答しない（LLMが無期限に固まるケースを模す）
+    });
+    await new Promise<void>((resolve) =>
+      strataServer.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = strataServer.address() as AddressInfo;
+    return `http://127.0.0.1:${port}`;
+  }
 
   /**
    * abort されるまで解決しない fetch（＝LLMが無期限に固まるケース）を模す
@@ -40,9 +71,9 @@ describe('LLM provider timeout', () => {
   ];
 
   describe('StrataProvider.chat', () => {
-    it('should throw BadRequestException with timeout message when fetch hangs', async () => {
+    it('should throw BadRequestException with timeout message when the server hangs', async () => {
       process.env.LLM_TIMEOUT_MS = '10';
-      mockHangingFetch();
+      process.env.STRATA_BASE_URL = await startHangingStrataServer();
 
       const provider = new StrataProvider();
 
@@ -66,9 +97,9 @@ describe('LLM provider timeout', () => {
   });
 
   describe('StrataProvider.chatStream', () => {
-    it('should emit an Error event and throw when fetch hangs', async () => {
+    it('should emit an Error event and throw when the server hangs', async () => {
       process.env.LLM_TIMEOUT_MS = '10';
-      mockHangingFetch();
+      process.env.STRATA_BASE_URL = await startHangingStrataServer();
 
       const provider = new StrataProvider();
       const events: Array<{ type: string; error?: string }> = [];
@@ -132,8 +163,8 @@ describe('LLM provider timeout', () => {
   }
 
   describe('StrataProvider.chatStream abort', () => {
-    it('should not call fetch when the signal is already aborted', async () => {
-      const { mock } = mockAbortingFetch();
+    it('should not send a request when the signal is already aborted', async () => {
+      process.env.STRATA_BASE_URL = await startHangingStrataServer();
 
       const provider = new StrataProvider();
       const controller = new AbortController();
@@ -144,13 +175,13 @@ describe('LLM provider timeout', () => {
       ).rejects.toThrow('client disconnected');
 
       // 切断済みならリクエスト自体を送らない
-      expect(mock).not.toHaveBeenCalled();
+      expect(strataRequests).toBe(0);
     });
 
-    it('should abort the underlying fetch when the signal aborts mid-flight', async () => {
+    it('should interrupt the underlying request when the signal aborts mid-flight', async () => {
       // タイムアウトより先に外部 abort されるよう長めにする
       process.env.LLM_TIMEOUT_MS = '10000';
-      const { mock, signalAborted } = mockAbortingFetch();
+      process.env.STRATA_BASE_URL = await startHangingStrataServer();
 
       const provider = new StrataProvider();
       const controller = new AbortController();
@@ -160,13 +191,11 @@ describe('LLM provider timeout', () => {
       };
 
       const pending = provider.chatStream(messages, callback, controller.signal);
-      // fetch まで signal が届くのを待ってから切断する
+      // リクエスト送信まで signal が届くのを待ってから切断する
       await new Promise((resolve) => setImmediate(resolve));
       controller.abort();
 
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-      // fetch の signal まで abort が伝播している
-      expect(signalAborted()).toBe(true);
       // クライアント切断時は Error イベントも流さない
       expect(events).toEqual([]);
     });

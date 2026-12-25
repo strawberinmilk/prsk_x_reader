@@ -7,11 +7,8 @@ import {
   OpenAIChatCompletionChunk,
 } from '../types/chat-message';
 import { LlmProvider } from './llm-provider.interface';
-import {
-  LlmTimeoutError,
-  fetchWithTimeout,
-  isAbortError,
-} from './fetch-timeout';
+import { LlmTimeoutError, isAbortError } from './fetch-timeout';
+import { httpRequestWithTimeout } from './http-request';
 import {
   StreamCallback,
   StreamEventType,
@@ -27,6 +24,8 @@ export class StrataProvider implements LlmProvider {
     process.env.STRATA_BASE_URL ?? 'http://127.0.0.1:56061';
 
   private readonly model = process.env.STRATA_MODEL ?? 'qwen4';
+
+  private readonly HEADER_HOST = process.env.STRATA_HEADER_HOST;
 
   /**
    * strataのOpenAI互換 /v1/chat/completions に送信し、応答を取得する
@@ -44,7 +43,7 @@ export class StrataProvider implements LlmProvider {
    * thinking（reasoning）と本文（content）を callback に流す
    * @param messages 送信するチャットメッセージの配列
    * @param callback 断片を受け取るコールバック
-   * @param signal 外部中断用 AbortSignal（クライアント切断時に fetch を abort させる）
+   * @param signal 外部中断用 AbortSignal（クライアント切断時に送信を中断させる）
    * @returns 生成された応答（本文・thinking・モデル名）
    */
   async chatStream(
@@ -145,38 +144,53 @@ export class StrataProvider implements LlmProvider {
   /**
    * OpenAI互換APIにチャットリクエストを送り、Response を返す
    * @param messages 送信するチャットメッセージの配列
-   * @param options fetch に渡す追加のbodyオプション（stream など）
-   * @returns fetch の Response
+   * @param options 送信に渡す追加のbodyオプション（stream など）
+   * @returns HTTPレスポンスの Response
    */
   private async sendRequest(
     messages: ChatMessage[],
     options: { stream: boolean; signal?: AbortSignal },
   ): Promise<Response> {
     try {
-      // fetchWithTimeout がレスポンスヘッダまでの待ちにタイムアウトを付与する
-      // （ヘッダ受領後のストリーミング中は切らない。詳細は fetch-timeout.ts 参照）
-      const response = await fetchWithTimeout(
+      // Strata はカスタム Host ヘッダーを要求するが、fetch（undici）は
+      // Host の上書きを無視して URL 由来のヘッダーを常に送信するため
+      // （403 bad-host になる）、http モジュールベースの送信を使う。
+      // タイムアウトの意味は fetchWithTimeout と同じ
+      // （ヘッダ受領後のストリーミング中は切らない。http-request.ts 参照）
+      const response = await httpRequestWithTimeout(
         `${this.baseUrl}/v1/chat/completions`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            ...(this.HEADER_HOST ? { Host: this.HEADER_HOST } : {}),
           },
           body: JSON.stringify({
             model: this.model,
             messages,
             stream: options.stream,
             // ストリーミング時にusage（トークン数）を最終チャンクで取得する
-            stream_options: options.stream ? { include_usage: true } : undefined,
+            stream_options: options.stream
+              ? { include_usage: true }
+              : undefined,
             temperature: 0.6,
             top_p: 0.95,
           }),
-          // クライアント切断などの外部 abort を fetch まで伝播させる
+          // クライアント切断などの外部 abort を送信まで伝播させる
           signal: options.signal,
         },
       );
 
       if (!response.ok) {
+        const errorBody = await response.text();
+        console.error('Strata API error:', {
+          status: response.status,
+          statusText: response.statusText,
+          url: `${this.baseUrl}/v1/chat/completions`,
+          headerHost: this.HEADER_HOST,
+          body: errorBody,
+        });
+
         throw new BadRequestException(
           `Strata request failed: ${response.status} ${response.statusText}`,
         );

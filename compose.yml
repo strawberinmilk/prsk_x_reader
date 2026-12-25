@@ -40,15 +40,12 @@ services:
       driver: json-file
     env_file:
       - ./.env.api
-    # networks:
-      # - prsk_x_reader_network
-    network_mode: host
-    # extra_hosts:
-      # - "host.docker.internal:host-gateway"
+    networks:
+      - prsk_x_reader_network
 
-# networks:
-  # prsk_x_reader_network:
-    # external: true
+networks:
+  prsk_x_reader_network:
+    external: true
 
 volumes:
   ollama_data:
