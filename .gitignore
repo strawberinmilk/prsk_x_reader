@@ -2,3 +2,5 @@
 .continue/mcpServers/
 api/data
 _secrets/*
+# issue #30: 生成物・一時成果物をコミットしない
+transcript.json
